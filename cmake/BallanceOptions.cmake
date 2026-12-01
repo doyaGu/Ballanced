@@ -27,6 +27,19 @@ ballance_set_cache_default(BALLANCE_BUILD_STATIC OFF BOOL
 ballance_set_cache_default(BALLANCE_TARGET_ARCH "" STRING
         "Optional target architecture label used by platform presets")
 
+if (APPLE)
+    ballance_set_cache_default(BALLANCE_APP_NAME "Ballance" STRING
+            "macOS application bundle name (without .app suffix)")
+    ballance_set_cache_default(BALLANCE_APP_BUNDLE_IDENTIFIER "org.ballanced.player" STRING
+            "macOS CFBundleIdentifier for the packaged .app bundle")
+    ballance_set_cache_default(BALLANCE_APP_SIGN_IDENTITY "-" STRING
+            "macOS codesign identity for the packaged .app bundle ('-' for ad-hoc, 'NONE' to skip)")
+    ballance_set_cache_default(BALLANCE_APP_OUTPUT "${CMAKE_BINARY_DIR}/${BALLANCE_APP_NAME}.app" PATH
+            "Output path for the macos_app target")
+    ballance_set_cache_default(BALLANCE_APP_ICON "" FILEPATH
+            "Optional custom icon (.icns, .ico, .png) for the macOS .app bundle")
+endif ()
+
 # NeMo2 owns all engine module defaults and test dependency selection.
 find_package(SDL3 3.4.20 CONFIG REQUIRED)
 set(NEMO_BUILD_STATIC "${BALLANCE_BUILD_STATIC}")

@@ -185,6 +185,52 @@ add_test(NAME StageLayout
 
 set_tests_properties(StageLayout PROPERTIES DEPENDS StageInstall)
 
+if (APPLE)
+    set(_ballance_app_min_macos "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    if (NOT _ballance_app_min_macos)
+        set(_ballance_app_min_macos "13.0")
+    endif ()
+    set(_ballance_app_icon_arg)
+    if (BALLANCE_APP_ICON)
+        list(APPEND _ballance_app_icon_arg "-DICON_SOURCE:FILEPATH=${BALLANCE_APP_ICON}")
+    endif ()
+    add_custom_target(macos_app
+            COMMAND "${CMAKE_COMMAND}"
+                    "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"
+                    "-DAPP_OUTPUT:PATH=${BALLANCE_APP_OUTPUT}"
+                    "-DAPP_NAME:STRING=${BALLANCE_APP_NAME}"
+                    "-DAPP_BUNDLE_IDENTIFIER:STRING=${BALLANCE_APP_BUNDLE_IDENTIFIER}"
+                    "-DAPP_SHORT_VERSION:STRING=${PROJECT_VERSION}"
+                    "-DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}"
+                    "-DAPP_MIN_MACOS_VERSION:STRING=${_ballance_app_min_macos}"
+                    "-DSIGN_IDENTITY:STRING=${BALLANCE_APP_SIGN_IDENTITY}"
+                    ${_ballance_app_icon_arg}
+                    -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
+            DEPENDS stage
+            COMMENT "Packaging macOS app bundle ${BALLANCE_APP_OUTPUT}"
+            USES_TERMINAL
+            VERBATIM
+    )
+    add_custom_target(macos_dmg
+            COMMAND "${CMAKE_COMMAND}"
+                    "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"
+                    "-DAPP_OUTPUT:PATH=${BALLANCE_APP_OUTPUT}"
+                    "-DDMG_OUTPUT:PATH=${CMAKE_BINARY_DIR}/${BALLANCE_APP_NAME}.dmg"
+                    "-DAPP_NAME:STRING=${BALLANCE_APP_NAME}"
+                    "-DAPP_BUNDLE_IDENTIFIER:STRING=${BALLANCE_APP_BUNDLE_IDENTIFIER}"
+                    "-DAPP_SHORT_VERSION:STRING=${PROJECT_VERSION}"
+                    "-DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}"
+                    "-DAPP_MIN_MACOS_VERSION:STRING=${_ballance_app_min_macos}"
+                    "-DSIGN_IDENTITY:STRING=${BALLANCE_APP_SIGN_IDENTITY}"
+                    ${_ballance_app_icon_arg}
+                    -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
+            DEPENDS stage
+            COMMENT "Packaging macOS DMG image ${CMAKE_BINARY_DIR}/${BALLANCE_APP_NAME}.dmg"
+            USES_TERMINAL
+            VERBATIM
+    )
+endif ()
+
 if (BUILD_TESTING AND APPLE AND _ballance_check_sdl3_runtime)
     add_test(NAME MacOSRuntimeRelocation
             COMMAND "${CMAKE_COMMAND}"
@@ -195,6 +241,21 @@ if (BUILD_TESTING AND APPLE AND _ballance_check_sdl3_runtime)
             -DCHECK_ASSETS:BOOL=OFF
             -P "${CMAKE_CURRENT_LIST_DIR}/TestMacOSRuntimeRelocation.cmake")
     set_tests_properties(MacOSRuntimeRelocation PROPERTIES DEPENDS StageInstall)
+endif ()
+
+if (BUILD_TESTING AND APPLE)
+    add_test(NAME MacOSAppBundle
+            COMMAND "${CMAKE_COMMAND}"
+            -DBUILD_DIR:PATH=${CMAKE_BINARY_DIR}
+            -DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}
+            -DBALLANCE_COMPONENT_MANIFEST:FILEPATH=${_ballance_component_manifest}
+            -DBALLANCE_BUILD_STATIC:BOOL=${BALLANCE_BUILD_STATIC}
+            -DCHECK_ASSETS:BOOL=$<BOOL:${BALLANCE_EFFECTIVE_ASSETS_ROOT}>
+            -DCHECK_SDL3_RUNTIME:BOOL=${_ballance_check_sdl3_runtime}
+            -DAPP_SHORT_VERSION:STRING=${PROJECT_VERSION}
+            -DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}
+            -P "${CMAKE_CURRENT_LIST_DIR}/TestMacOSAppBundle.cmake")
+    set_tests_properties(MacOSAppBundle PROPERTIES DEPENDS StageInstall)
 endif ()
 
 if (_ballance_stage_is_multi_config)
