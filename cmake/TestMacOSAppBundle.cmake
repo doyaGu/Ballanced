@@ -55,12 +55,5 @@ execute_process(
         COMMAND_ERROR_IS_FATAL ANY
 )
 
-# Verify bundled font relocation if the stage carried Bin/data/fonts.
-if (IS_DIRECTORY "${STAGE_ROOT}/Bin/data/fonts")
-    if (NOT IS_DIRECTORY "${_relocated_app}/Contents/Resources/data/fonts")
-        message(FATAL_ERROR "Bundled fonts were not relocated to Contents/Resources/data/fonts")
-    endif ()
-endif ()
-
 file(REMOVE_RECURSE "${_test_root}")
 message(STATUS "[MacOSAppBundle] Bundle creation, relocation, codesign, and launch checks passed")

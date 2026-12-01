@@ -250,13 +250,6 @@ if (EXISTS "${_resources_dir}/Bin/Player.ini")
     endif ()
 endif ()
 
-# Relocate bundled font data (Bin/data -> Contents/Resources/data) so VxFontSearch
-# resolves SDL_GetBasePath() + "data/fonts" inside the bundle.
-if (IS_DIRECTORY "${_resources_dir}/Bin/data")
-    file(COPY "${_resources_dir}/Bin/data/" DESTINATION "${_resources_dir}/data")
-    file(REMOVE_RECURSE "${_resources_dir}/Bin/data")
-endif ()
-
 # In static builds, CK2_3D.ini is installed in Bin/; mirror it at Resources root too.
 if (EXISTS "${_resources_dir}/Bin/CK2_3D.ini" AND NOT EXISTS "${_resources_dir}/CK2_3D.ini")
     file(COPY_FILE "${_resources_dir}/Bin/CK2_3D.ini" "${_resources_dir}/CK2_3D.ini")
