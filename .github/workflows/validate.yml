@@ -32,7 +32,7 @@ jobs:
       cache_scope: ${{ steps.scope.outputs.cache_scope }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         submodules: true
@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         submodules: true
     - name: Checkout numerical-isolation sources
@@ -74,7 +74,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
 
     - name: Checkout submodules
       run: ./cmake/UpdateSubmodules.ps1
@@ -166,7 +166,7 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
     - name: Check composition-relative save isolation
       run: python -B -m unittest discover -s .github/scripts -p "test_player_sessions.py"
 
@@ -178,7 +178,7 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         submodules: true
     - name: Check ci

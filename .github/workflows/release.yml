@@ -27,7 +27,7 @@ jobs:
       macos_signing: ${{ steps.signing.outputs.enabled }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
         persist-credentials: false
@@ -162,7 +162,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
 
@@ -176,7 +176,7 @@ jobs:
 
     - name: Setup SDL3
       id: sdl
-      uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
+      uses: libsdl-org/setup-sdl@afd98199e97f9c2aa739474be7e0886d149a5e47
       with:
         version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
@@ -219,7 +219,7 @@ jobs:
 
     - name: Upload notarization diagnostics
       if: ${{ !cancelled() && env.SIGN_MACOS == 'true' }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: notarization-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
         path: |
@@ -234,7 +234,7 @@ jobs:
       run: python3 .github/scripts/macos_release.py cleanup --work-dir "$RUNNER_TEMP/ballance-signing"
 
     - name: Upload package
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: ballance-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
         path: dist/
@@ -251,12 +251,12 @@ jobs:
       contents: write
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
 
     - name: Download packages
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@v8.0.2
       with:
         path: dist
         pattern: ballance-*
