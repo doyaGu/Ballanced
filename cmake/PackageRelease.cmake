@@ -267,48 +267,14 @@ else ()
 endif ()
 message(STATUS "[Package] Wrote ${archive}")
 
-if (FORMAT STREQUAL "dmg" AND VARIANT STREQUAL "static")
-    set(setup "${DIST_DIR}/Ballance-${VERSION}-${PLATFORM}-setup.pkg")
-    execute_process(COMMAND "${CMAKE_COMMAND}" "-DAPPS_DIR=${volume}" "-DOUTPUT=${setup}"
-            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSSetup.cmake"
-            COMMAND_ERROR_IS_FATAL ANY)
-    message(STATUS "[Package] Wrote ${setup}")
+# The static variant's setup, described at the top.
+if (NOT VARIANT STREQUAL "static")
+    return()
 endif ()
-
-if (PLATFORM MATCHES "^linux-(.+)$" AND VARIANT STREQUAL "static")
-    # ARCH, MACHINES (uname -m values) and SETUP_NAME fill in BallanceSetup.sh.in.
-    set(ARCH "${CMAKE_MATCH_1}")
-    if (ARCH STREQUAL "x64")
-        set(MACHINES "x86_64|amd64")
-    elseif (ARCH STREQUAL "arm64")
-        set(MACHINES "aarch64|arm64")
-    else ()
-        message(FATAL_ERROR "No Linux setup for ${PLATFORM}")
-    endif ()
-    set(SETUP_NAME "Ballance-${VERSION}-${PLATFORM}-setup.run")
-    set(setup "${DIST_DIR}/${SETUP_NAME}")
-    set(setup_work "${WORK_DIR}/setup")
-    set(executable OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-    # The payload is the package without README.txt, plus the menu icon and uninstall.sh.
-    file(REMOVE_RECURSE "${setup_work}")
-    file(COPY "${package}/" DESTINATION "${setup_work}/payload" PATTERN README.txt EXCLUDE)
-    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/Ballance.png" "${setup_work}/payload/Ballance.png")
-    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/BallanceUninstall.sh" "${setup_work}/payload/uninstall.sh")
-    file(CHMOD "${setup_work}/payload/uninstall.sh" PERMISSIONS ${executable})
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf "${setup_work}/payload.tar.gz" .
-            WORKING_DIRECTORY "${setup_work}/payload" COMMAND_ERROR_IS_FATAL ANY)
-    # The script ends with its payload marker line; the archive follows it.
-    configure_file("${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.sh.in" "${setup_work}/setup.sh" @ONLY)
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${setup_work}/setup.sh" "${setup_work}/payload.tar.gz"
-            OUTPUT_FILE "${setup}" COMMAND_ERROR_IS_FATAL ANY)
-    file(CHMOD "${setup}" PERMISSIONS ${executable})
-    file(REMOVE_RECURSE "${setup_work}")
-    message(STATUS "[Package] Wrote ${setup}")
-endif ()
-
-if (PLATFORM MATCHES "^windows-(.+)$" AND VARIANT STREQUAL "static")
+set(setup_base "Ballance-${VERSION}-${PLATFORM}-setup")
+if (PLATFORM MATCHES "^windows-(.+)$")
     set(setup_arch "${CMAKE_MATCH_1}")
-    set(setup "${DIST_DIR}/Ballance-${VERSION}-${PLATFORM}-setup.exe")
+    set(setup "${DIST_DIR}/${setup_base}.exe")
     set(program_files_x86 "ProgramFiles(x86)")
     find_program(makensis makensis
             PATHS "$ENV{${program_files_x86}}/NSIS" "$ENV{ProgramFiles}/NSIS" NO_CACHE)
@@ -334,5 +300,40 @@ if (PLATFORM MATCHES "^windows-(.+)$" AND VARIANT STREQUAL "static")
     if (NOT result EQUAL 0 OR NOT EXISTS "${setup}")
         message(FATAL_ERROR "NSIS failed to build ${setup}")
     endif ()
-    message(STATUS "[Package] Wrote ${setup}")
+elseif (FORMAT STREQUAL "dmg")
+    set(setup "${DIST_DIR}/${setup_base}.pkg")
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DAPPS_DIR=${volume}" "-DOUTPUT=${setup}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSSetup.cmake"
+            COMMAND_ERROR_IS_FATAL ANY)
+elseif (PLATFORM MATCHES "^linux-(.+)$")
+    # ARCH, MACHINES (uname -m values) and SETUP_NAME fill in BallanceSetup.sh.in.
+    set(ARCH "${CMAKE_MATCH_1}")
+    if (ARCH STREQUAL "x64")
+        set(MACHINES "x86_64|amd64")
+    elseif (ARCH STREQUAL "arm64")
+        set(MACHINES "aarch64|arm64")
+    else ()
+        message(FATAL_ERROR "No Linux setup for ${PLATFORM}")
+    endif ()
+    set(SETUP_NAME "${setup_base}.run")
+    set(setup "${DIST_DIR}/${SETUP_NAME}")
+    set(setup_work "${WORK_DIR}/setup")
+    set(executable OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    # The payload is the package without README.txt, plus the menu icon and uninstall.sh.
+    file(REMOVE_RECURSE "${setup_work}")
+    file(COPY "${package}/" DESTINATION "${setup_work}/payload" PATTERN README.txt EXCLUDE)
+    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/Ballance.png" "${setup_work}/payload/Ballance.png")
+    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/BallanceUninstall.sh" "${setup_work}/payload/uninstall.sh")
+    file(CHMOD "${setup_work}/payload/uninstall.sh" PERMISSIONS ${executable})
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf "${setup_work}/payload.tar.gz" .
+            WORKING_DIRECTORY "${setup_work}/payload" COMMAND_ERROR_IS_FATAL ANY)
+    # The script ends with its payload marker line; the archive follows it.
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.sh.in" "${setup_work}/setup.sh" @ONLY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${setup_work}/setup.sh" "${setup_work}/payload.tar.gz"
+            OUTPUT_FILE "${setup}" COMMAND_ERROR_IS_FATAL ANY)
+    file(CHMOD "${setup}" PERMISSIONS ${executable})
+    file(REMOVE_RECURSE "${setup_work}")
+else ()
+    return()
 endif ()
+message(STATUS "[Package] Wrote ${setup}")

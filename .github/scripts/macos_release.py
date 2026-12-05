@@ -223,11 +223,20 @@ def setup_package(folder, package, work):
         raise RuntimeError(f"Missing expected Developer ID Installer signature: {package.name}")
     submission = submit(package, state, work)
     with tempfile.TemporaryDirectory(prefix="download-test-", dir=work) as temporary:
-        downloaded = Path(temporary) / package.name
-        shutil.copy2(package, downloaded)
-        run(["xattr", "-w", "com.apple.quarantine", f"0083;{int(time.time()):x};BallancedCI;", downloaded])
-        run(["spctl", "--assess", "--type", "install", "--verbose=4", downloaded])
+        run(["spctl", "--assess", "--type", "install", "--verbose=4", download(package, Path(temporary))])
     print(f"Notarized {package.name} (submission {submission}); it passed Gatekeeper assessment")
+
+
+def quarantine(path):
+    run(["xattr", "-w", "com.apple.quarantine", f"0083;{int(time.time()):x};BallancedCI;", path])
+
+
+def download(path, directory):
+    """Copy path into directory with the quarantine attribute that a browser download gets."""
+    downloaded = directory / path.name
+    shutil.copy2(path, downloaded)
+    quarantine(downloaded)
+    return downloaded
 
 
 def verify_image(image, work):
@@ -236,10 +245,7 @@ def verify_image(image, work):
     # Keep quarantine in place during the distribution test.
     with tempfile.TemporaryDirectory(prefix="download-test-", dir=work) as temporary:
         temporary = Path(temporary)
-        downloaded = temporary / image.name
-        shutil.copy2(image, downloaded)
-        quarantine = f"0083;{int(time.time()):x};BallancedCI;"
-        run(["xattr", "-w", "com.apple.quarantine", quarantine, downloaded])
+        downloaded = download(image, temporary)
         run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", "--verbose=4", downloaded])
         mounted = temporary / "mounted"
         mounted.mkdir()
@@ -252,7 +258,7 @@ def verify_image(image, work):
                 run(["ditto", app, applications / app.name])
             for path in [applications, *applications.rglob("*")]:
                 if not path.is_symlink():
-                    run(["xattr", "-w", "com.apple.quarantine", quarantine, path])
+                    quarantine(path)
             game = applications / "Ballance.app/Contents/MacOS/Player"
             startup = run([game, "--config", temporary / "Player.ini",
                            "--rasterizer", "release-verification-invalid"], check=False, timeout=30)
