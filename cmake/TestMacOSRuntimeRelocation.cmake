@@ -27,8 +27,8 @@ find_program(_clang clang REQUIRED)
 file(WRITE "${_test_root}/UnsignedFixture.c" "int unsigned_fixture(void) { return 1; }\n")
 file(MAKE_DIRECTORY "${STAGE_ROOT}/Plugins")
 execute_process(COMMAND "${_clang}" -arch x86_64 -dynamiclib -Wl,-no_adhoc_codesign
-        -install_name @rpath/libUnsignedFixture.dylib
-        "${_test_root}/UnsignedFixture.c" -o "${STAGE_ROOT}/Plugins/libUnsignedFixture.dylib"
+        -install_name @rpath/UnsignedFixture.dylib
+        "${_test_root}/UnsignedFixture.c" -o "${STAGE_ROOT}/Plugins/UnsignedFixture.dylib"
         COMMAND_ERROR_IS_FATAL ANY)
 
 set(_binaries "${STAGE_ROOT}/Bin/Player")

@@ -208,6 +208,30 @@ _forbid_path(include)
 _forbid_path(lib)
 
 _require_exe(Bin/Player)
+
+# Engine notices and build manifest ship with every runtime.
+_require_file(Licenses/THIRD_PARTY_NOTICES.txt)
+_require_file(Licenses/NeMo2/LICENSE)
+_require_file(Bin/NeMo2-manifest.json)
+file(READ "${STAGE_ROOT}/Bin/NeMo2-manifest.json" _engine_manifest)
+string(JSON _engine_version ERROR_VARIABLE _engine_manifest_error GET "${_engine_manifest}" version)
+if(_engine_manifest_error OR _engine_version STREQUAL "")
+    message(FATAL_ERROR "Invalid engine manifest: ${STAGE_ROOT}/Bin/NeMo2-manifest.json")
+endif()
+
+# Loadable modules are found by directory scans: one unversioned file each,
+# with the same base name on every platform.
+foreach(_dir IN ITEMS RenderEngines Managers Plugins BuildingBlocks)
+    file(GLOB _module_entries LIST_DIRECTORIES FALSE
+            "${STAGE_ROOT}/${_dir}/*.dll" "${STAGE_ROOT}/${_dir}/*.so*" "${STAGE_ROOT}/${_dir}/*.dylib")
+    foreach(_entry IN LISTS _module_entries)
+        get_filename_component(_entry_name "${_entry}" NAME)
+        if(IS_SYMLINK "${_entry}" OR _entry_name MATCHES "^lib" OR
+                _entry_name MATCHES "\\.so\\..+$" OR _entry_name MATCHES "\\.[0-9]+\\.dylib$")
+            message(FATAL_ERROR "Loadable module must be one unversioned file without a lib prefix: ${_entry}")
+        endif()
+    endforeach()
+endforeach()
 if(CHECK_SDL3_RUNTIME)
     _require_dll(Bin/SDL3)
     if(APPLE)
