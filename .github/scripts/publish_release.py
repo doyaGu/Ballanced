@@ -1,7 +1,7 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
-Every platform must provide both variants, and Windows and Linux also a setup
-program built from the static variant. The release gets SHA256SUMS.txt and
+Every platform must provide both variants and a setup program built from the
+static variant. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
 
@@ -27,14 +27,13 @@ PLATFORMS = {
 }
 VARIANTS = ("static", "modular")
 SETUP = "setup"
-SETUP_EXTENSIONS = {"Windows": "exe", "Linux": "run"}
+SETUP_EXTENSIONS = {"Windows": "exe", "macOS": "pkg", "Linux": "run"}
+ARCHIVE_LABELS = {"zip": "portable", "tar.gz": "portable", "dmg": "disk image"}
 
 
 def expected_packages():
-    for platform, (system, _, _) in PLATFORMS.items():
-        yield from ((platform, variant) for variant in VARIANTS)
-        if system in SETUP_EXTENSIONS:
-            yield platform, SETUP
+    for platform in PLATFORMS:
+        yield from ((platform, variant) for variant in (*VARIANTS, SETUP))
 
 
 def extension(platform, variant):
@@ -62,7 +61,7 @@ def sha256(path):
 
 def package_files(directory, version):
     """Return {(platform, variant): path}, requiring exactly the full matrix."""
-    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe|run)")
+    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe|pkg|run)")
     expected = set(expected_packages())
     found = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
@@ -88,35 +87,40 @@ def write_checksums(packages, directory):
     return checksums
 
 
-def release_notes(packages, repo, tag, macos_notarized):
+def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=False):
     def link(path):
         return f"[{path.name}](https://github.com/{repo}/releases/download/{quote(tag)}/{quote(path.name)})"
 
     rows = []
-    for platform, (system, label, _) in PLATFORMS.items():
-        static = link(packages[(platform, "static")])
-        if (platform, SETUP) in packages:
-            static = f"{link(packages[(platform, SETUP)])} (setup)<br>{static} (portable)"
+    for platform, (system, label, archive) in PLATFORMS.items():
+        static = (f"{link(packages[(platform, SETUP)])} (setup)<br>"
+                  f"{link(packages[(platform, 'static')])} ({ARCHIVE_LABELS[archive]})")
         rows.append(f"| {system} {label} | {static} | {link(packages[(platform, 'modular')])} |")
-    macos = ("The macOS disk images are signed and notarized by Apple."
-             if macos_notarized else
-             "The macOS disk images are **not notarized**. After dragging Ballance and Ballance Installer "
-             "to Applications, run `xattr -dr com.apple.quarantine /Applications/Ballance.app "
-             "\"/Applications/Ballance Installer.app\"` once before opening them.")
+    if macos_notarized and macos_setup_notarized:
+        macos = "The macOS disk images and setups are signed and notarized by Apple."
+    else:
+        macos = ("The macOS disk images are signed and notarized by Apple."
+                 if macos_notarized else
+                 "The macOS disk images are **not notarized**. After dragging Ballance and Ballance Installer "
+                 "to Applications, run `xattr -dr com.apple.quarantine /Applications/Ballance.app "
+                 "\"/Applications/Ballance Installer.app\"` once before opening them.")
+        macos += (" The macOS setups are **not signed**: after macOS refuses to open one, choose Open Anyway "
+                  "in System Settings > Privacy & Security. The apps it installs open without further steps.")
     return "\n".join([
         "## Which file do I download?",
         "",
         "This release does not contain the original game's data: you need your own copy of Ballance. "
-        "On Windows and Linux, the setup asks for your Ballance folder and copies the data. In the zip and "
-        "tar.gz packages, run `Bin/BallanceInstaller`; on macOS, open Ballance Installer from the disk image.",
+        "The setup for your system installs Ballance, then asks for your Ballance folder and copies the data; "
+        "on Linux, run it in a terminal: `sh Ballance-…-setup.run`. In the zip and tar.gz packages, run "
+        "`Bin/BallanceInstaller`; from the macOS disk image, open Ballance Installer.",
         "",
         "| System | **static** (to play) | modular (for mods) |",
         "| --- | --- | --- |",
         *rows,
         "",
-        "- **static**: the engine is built into the player. Fewest files. The setup installs it for your "
-        "user account without administrator rights, with a menu entry and an uninstaller. On Linux, run "
-        "it from a terminal: `sh Ballance-…-setup.run`.",
+        "- **static**: the engine is built into the player. Fewest files. On Windows and Linux, the setup "
+        "installs it for your user account without administrator rights, with a menu entry and an "
+        "uninstaller; on macOS, it installs Ballance and Ballance Installer into Applications.",
         "- **modular**: engine modules are separate files that mods can add to or replace.",
         "",
         macos,
@@ -125,10 +129,10 @@ def release_notes(packages, repo, tag, macos_notarized):
         "",
         "## 下载哪个文件？",
         "",
-        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。Windows 和 Linux 安装程序会让你选择原版文件夹并复制数据"
-        "（Linux 上在终端运行 `sh Ballance-…-setup.run`）；zip 和 tar.gz 包请运行 `Bin/BallanceInstaller`；"
-        "macOS 请打开磁盘映像里的 Ballance Installer。"
-        "只是玩游戏请选 **static**（Windows 和 Linux 上推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
+        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。各系统的安装程序（setup）会先安装 Ballance，"
+        "再让你选择原版文件夹并复制数据（Linux 上在终端运行 `sh Ballance-…-setup.run`）；"
+        "zip 和 tar.gz 包请运行 `Bin/BallanceInstaller`；使用 macOS 磁盘映像时请打开其中的 Ballance Installer。"
+        "只是玩游戏请选 **static**（推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
         "",
     ])
 
@@ -145,7 +149,7 @@ def remote_tag(repo, tag):
     raise RuntimeError("Release tag does not resolve to a commit")
 
 
-def publish(directory, repo, tag, version, revision, macos_notarized):
+def publish(directory, repo, tag, version, revision, macos_notarized, macos_setup_notarized=False):
     packages = package_files(directory, version)
     checksums = write_checksums(packages, directory)
     files = [*sorted(packages.values(), key=lambda p: p.name), checksums]
@@ -153,7 +157,7 @@ def publish(directory, repo, tag, version, revision, macos_notarized):
         raise RuntimeError("Release tag moved after the packages were built; refusing to publish")
     with tempfile.TemporaryDirectory() as temporary:
         notes = Path(temporary) / "notes.md"
-        notes.write_text(release_notes(packages, repo, tag, macos_notarized), encoding="utf-8")
+        notes.write_text(release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized), encoding="utf-8")
         exists = subprocess.run(["gh", "release", "view", tag, "--repo", repo],
                                 capture_output=True, text=True).returncode == 0
         if exists:
@@ -179,10 +183,12 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--macos-notarized", action="store_true")
+    parser.add_argument("--macos-setup-notarized", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision must be a full commit id")
-    publish(args.directory, args.repo, args.tag, args.version, args.revision, args.macos_notarized)
+    publish(args.directory, args.repo, args.tag, args.version, args.revision, args.macos_notarized,
+            args.macos_setup_notarized)
 
 
 if __name__ == "__main__":

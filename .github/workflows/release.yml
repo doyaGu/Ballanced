@@ -4,7 +4,9 @@ name: Release
 # and publishes them with SHA256SUMS.txt as a draft release. With the macOS
 # signing secrets configured, the macOS disk images are signed with Developer
 # ID and notarized; without them they are ad hoc signed and the release notes
-# say so. A manual run builds the same packages as workflow artifacts.
+# say so. The macOS setups are signed and notarized only with the optional
+# MACOS_INSTALLER_CERTIFICATE secrets (a Developer ID Installer certificate).
+# A manual run builds the same packages as workflow artifacts.
 on:
   push:
     tags: [ "v*", "sdl-v*" ]
@@ -25,6 +27,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       macos_signing: ${{ steps.signing.outputs.enabled }}
+      macos_setup_signing: ${{ steps.signing.outputs.setup }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7.0.1
@@ -59,19 +62,39 @@ jobs:
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        MACOS_INSTALLER_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_P12_BASE64 }}
+        MACOS_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_PASSWORD }}
       run: |
         missing=()
         for name in MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD; do
           if [[ -z "${!name}" ]]; then missing+=("$name"); fi
         done
+        installer=()
+        for name in MACOS_INSTALLER_CERTIFICATE_P12_BASE64 MACOS_INSTALLER_CERTIFICATE_PASSWORD; do
+          if [[ -n "${!name}" ]]; then installer+=("$name"); fi
+        done
+        if (( ${#installer[@]} == 1 )); then
+          echo "::error::Incomplete macOS installer certificate secrets, only ${installer[*]} is set"
+          exit 1
+        fi
         if (( ${#missing[@]} == 5 )); then
           echo "::warning::macOS signing secrets are not configured; macOS packages will not be notarized"
           echo "enabled=false" >> "$GITHUB_OUTPUT"
+          if (( ${#installer[@]} )); then
+            echo "::warning::The macOS installer certificate needs the other macOS signing secrets; macOS setups will not be signed"
+          fi
+          echo "setup=false" >> "$GITHUB_OUTPUT"
         elif (( ${#missing[@]} )); then
           echo "::error::Incomplete macOS signing secrets, missing: ${missing[*]}"
           exit 1
         else
           echo "enabled=true" >> "$GITHUB_OUTPUT"
+          if (( ${#installer[@]} )); then
+            echo "setup=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::MACOS_INSTALLER_CERTIFICATE secrets are not configured; macOS setups will not be signed"
+            echo "setup=false" >> "$GITHUB_OUTPUT"
+          fi
         fi
 
   package:
@@ -265,6 +288,8 @@ jobs:
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        MACOS_INSTALLER_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_P12_BASE64 }}
+        MACOS_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_PASSWORD }}
       run: python3 .github/scripts/macos_release.py setup --work-dir "$RUNNER_TEMP/ballance-signing"
 
     - name: Sign, notarize and verify the disk image
@@ -278,14 +303,48 @@ jobs:
         python3 .github/scripts/macos_release.py notarize --work-dir "$RUNNER_TEMP/ballance-signing" --folder "$package" --image "$image"
         python3 .github/scripts/macos_release.py verify --work-dir "$RUNNER_TEMP/ballance-signing" --image "$image"
 
+    - name: Rebuild the macOS setup from the signed apps
+      if: env.SIGN_MACOS == 'true' && matrix.linkage.name == 'static'
+      shell: bash
+      run: |
+        package=$(echo "$BUILD_DIR"/package/Ballance-*)
+        setup=$(echo dist/Ballance-*-${{ matrix.platform.name }}-setup.pkg)
+        test -d "$package" && test -f "$setup"
+        python3 .github/scripts/macos_release.py setup-package --work-dir "$RUNNER_TEMP/ballance-signing" --folder "$package" --package "$setup"
+
+    - name: Test the macOS setup
+      if: startsWith(matrix.platform.name, 'macos-') && matrix.linkage.name == 'static'
+      shell: bash
+      run: |
+        set -euo pipefail
+        setup=$(echo dist/Ballance-*-${{ matrix.platform.name }}-setup.pkg)
+        game="/Applications/Ballance.app"
+        installer="/Applications/Ballance Installer.app"
+        if [ -e "$game" ] || [ -e "$installer" ]; then echo "Ballance is already in /Applications"; exit 1; fi
+        # installer -pkg sets COMMAND_LINE_INSTALL, so the setup does not open Ballance Installer.
+        sudo installer -pkg "$setup" -target /
+        identifier="$(defaults read "$game/Contents/Info" CFBundleIdentifier).pkg"
+        pkgutil --pkg-info "$identifier"
+        if [ "$SIGN_MACOS" = true ]; then
+          codesign --verify --deep --strict "$game"
+          codesign --verify --deep --strict "$installer"
+        fi
+        "$installer/Contents/MacOS/BallanceInstaller" --check | grep "^Ballance Installer" >/dev/null
+        status=0
+        "$game/Contents/MacOS/Player" --config "$RUNNER_TEMP/setup-test-Player.ini" --rasterizer release-verification-invalid 2>"$RUNNER_TEMP/setup-test-player.txt" || status=$?
+        if [ "$status" != 2 ] || ! grep -q "Invalid rasterizer selection" "$RUNNER_TEMP/setup-test-player.txt"; then
+          echo "Installed Ballance.app failed startup:"; cat "$RUNNER_TEMP/setup-test-player.txt"; exit 1
+        fi
+        sudo rm -rf "$game" "$installer"
+        sudo pkgutil --forget "$identifier"
+
     - name: Upload notarization diagnostics
       if: ${{ !cancelled() && env.SIGN_MACOS == 'true' }}
       uses: actions/upload-artifact@v7.0.2
       with:
         name: notarization-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
         path: |
-          ${{ runner.temp }}/ballance-signing/notary-result.json
-          ${{ runner.temp }}/ballance-signing/notary-log.json
+          ${{ runner.temp }}/ballance-signing/notary-*.json
         if-no-files-found: ignore
         retention-days: 14
 
@@ -329,8 +388,10 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ needs.prepare.outputs.version }}
         NOTARIZED: ${{ needs.prepare.outputs.macos_signing }}
+        SETUP_NOTARIZED: ${{ needs.prepare.outputs.macos_setup_signing }}
       run: |
         args=()
         if [ "$NOTARIZED" = true ]; then args+=(--macos-notarized); fi
+        if [ "$SETUP_NOTARIZED" = true ]; then args+=(--macos-setup-notarized); fi
         python3 .github/scripts/publish_release.py --directory dist --repo "$GITHUB_REPOSITORY" \
           --tag "$GITHUB_REF_NAME" --version "$VERSION" --revision "$GITHUB_SHA" "${args[@]}"

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The macOS Installer's view of Ballance-<version>-macos-<arch>-setup.pkg;
+     CreateMacOSSetup.cmake fills in its variables. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Ballance @VERSION@</title>
+    <welcome file="Welcome.txt"/>
+    <license file="License.txt"/>
+    <conclusion file="Conclusion.txt"/>
+    <options customize="never" require-scripts="false" hostArchitectures="@HOST_ARCHITECTURES@"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_MACOS_VERSION@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="ballance"/>
+    </choices-outline>
+    <choice id="ballance" title="Ballance" visible="false">
+        <pkg-ref id="@IDENTIFIER@"/>
+    </choice>
+    <pkg-ref id="@IDENTIFIER@" version="@VERSION@" onConclusion="none">#ballance.pkg</pkg-ref>
+</installer-gui-script>

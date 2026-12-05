@@ -1,0 +1,5 @@
+Ballance is installed in the Applications folder.
+
+Unless your game data is already installed, Ballance Installer opens now to copy it. You can open Ballance Installer from Applications again at any time to replace the game data. Then open Ballance to play.
+
+To remove Ballance, move Ballance and Ballance Installer from Applications to the Trash. Your game data, scores and settings stay in ~/Library/Application Support/Ballance.

@@ -46,7 +46,14 @@ The package's `README.txt` has the same steps, in English and Chinese. Windows
 does not require compatibility mode or registry edits. Do not unpack a package
 into the original game folder: it would replace the original `Bin/Player.exe`.
 
-On macOS:
+On macOS, open `Ballance-<version>-macos-<arch>-setup.pkg`. The macOS
+Installer puts Ballance and Ballance Installer into Applications, then opens
+Ballance Installer, which asks for the original game folder and copies the game
+data to `~/Library/Application Support/Ballance/Game`. To remove Ballance, move
+both apps to the Trash; the game data, scores and settings stay in
+`~/Library/Application Support/Ballance`.
+
+With the macOS disk image instead:
 
 1. Open the `.dmg` and drag Ballance and Ballance Installer to Applications.
 2. Open Ballance Installer and choose the original game folder. It copies the

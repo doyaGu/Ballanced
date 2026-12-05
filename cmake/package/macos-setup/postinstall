@@ -1,0 +1,18 @@
+#!/bin/sh
+# Opens Ballance Installer for the player at the screen, unless their game data
+# is installed already. Installs from the command line (installer -pkg) skip it.
+#   $2: the install location, /Applications   $3: the target volume
+[ -z "${COMMAND_LINE_INSTALL:-}" ] || exit 0
+[ "$3" = / ] || exit 0
+
+user=$(stat -f %Su /dev/console 2>/dev/null) || exit 0
+case $user in
+    ""|root|loginwindow) exit 0 ;;
+esac
+uid=$(id -u "$user") || exit 0
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
+if [ -n "$home" ] && [ -e "$home/Library/Application Support/Ballance/Game/base.cmo" ]; then
+    exit 0
+fi
+launchctl asuser "$uid" sudo -u "$user" /usr/bin/open -a "$2/Ballance Installer.app" || :
+exit 0

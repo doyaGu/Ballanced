@@ -1,7 +1,9 @@
 """Sign, notarize and verify a macOS release disk image on a CI runner.
 
 The disk image holds the folder the dist target leaves in <build>/package:
-exactly Ballance.app and Ballance Installer.app.
+exactly Ballance.app and Ballance Installer.app. The static release also has a
+setup package built from that folder; with a Developer ID Installer
+certificate, it is signed and notarized too.
 """
 
 import argparse
@@ -23,6 +25,9 @@ REQUIRED_SECRETS = (
     "MACOS_CERTIFICATE_P12_BASE64", "MACOS_CERTIFICATE_PASSWORD",
     "APPLE_ID", "APPLE_TEAM_ID", "APPLE_APP_SPECIFIC_PASSWORD",
 )
+# Optional: without them the setup package is left unsigned.
+INSTALLER_SECRETS = ("MACOS_INSTALLER_CERTIFICATE_P12_BASE64", "MACOS_INSTALLER_CERTIFICATE_PASSWORD")
+SOURCE_DIR = Path(__file__).resolve().parents[2]
 APPS = {"Ballance.app": "Player", "Ballance Installer.app": "BallanceInstaller"}
 MACHO_MAGIC = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
@@ -42,6 +47,9 @@ def check_secrets(environment):
     missing = [name for name in REQUIRED_SECRETS if not environment.get(name)]
     if missing:
         raise RuntimeError("Missing repository secrets: " + ", ".join(missing))
+    installer = [name for name in INSTALLER_SECRETS if not environment.get(name)]
+    if len(installer) == 1:
+        raise RuntimeError("Missing repository secrets: " + installer[0])
     if not re.fullmatch(r"[A-Z0-9]{10}", environment["APPLE_TEAM_ID"]):
         raise RuntimeError("APPLE_TEAM_ID must contain 10 uppercase letters/digits")
 
@@ -68,13 +76,10 @@ def setup(work):
     run(["security", "create-keychain", "-p", password, keychain], sensitive=True)
     run(["security", "set-keychain-settings", "-lut", "21600", keychain])
     run(["security", "unlock-keychain", "-p", password, keychain], sensitive=True)
-    certificate = work / "identity.p12"
-    try:
-        certificate.write_bytes(base64.b64decode("".join(os.environ["MACOS_CERTIFICATE_P12_BASE64"].split()), validate=True))
-        run(["security", "import", certificate, "-k", keychain,
-             "-P", os.environ["MACOS_CERTIFICATE_PASSWORD"], "-T", "/usr/bin/codesign"], sensitive=True)
-    finally:
-        certificate.unlink(missing_ok=True)
+    import_certificate(work, keychain, "MACOS_CERTIFICATE", ["/usr/bin/codesign"])
+    installer = all(os.environ.get(name) for name in INSTALLER_SECRETS)
+    if installer:
+        import_certificate(work, keychain, "MACOS_INSTALLER_CERTIFICATE", ["/usr/bin/productbuild", "/usr/bin/productsign"])
     run(["security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:",
          "-s", "-k", password, keychain], sensitive=True)
     run(["security", "list-keychains", "-d", "user", "-s", keychain, *previous])
@@ -83,11 +88,29 @@ def setup(work):
     if len(matches) != 1:
         raise RuntimeError("P12 must contain exactly one valid Developer ID Application identity for APPLE_TEAM_ID, including its private key")
     state["identity"] = matches[0]
+    if installer:
+        # productbuild takes the identity by name.
+        identities = run(["security", "find-identity", "-v", keychain]).stdout
+        names = set(re.findall(r'"(Developer ID Installer: [^"\n]+ \(' + re.escape(state["team"]) + r'\))"', identities))
+        if len(names) != 1:
+            raise RuntimeError("Installer P12 must contain exactly one valid Developer ID Installer identity for APPLE_TEAM_ID, including its private key")
+        state["installer_identity"] = names.pop()
     write_json(work / "state.json", state)
     run(["xcrun", "notarytool", "store-credentials", state["profile"], "--keychain", keychain,
          "--apple-id", os.environ["APPLE_ID"], "--team-id", state["team"],
          "--password", os.environ["APPLE_APP_SPECIFIC_PASSWORD"]], sensitive=True)
-    print("Imported Developer ID identity and validated notarization credentials")
+    print("Imported Developer ID identities and validated notarization credentials")
+
+
+def import_certificate(work, keychain, secret, tools):
+    """Import the P12 of secret_P12_BASE64, unlocked with secret_PASSWORD."""
+    certificate = work / "identity.p12"
+    try:
+        certificate.write_bytes(base64.b64decode("".join(os.environ[secret + "_P12_BASE64"].split()), validate=True))
+        run(["security", "import", certificate, "-k", keychain, "-P", os.environ[secret + "_PASSWORD"],
+             *(argument for tool in tools for argument in ("-T", tool))], sensitive=True)
+    finally:
+        certificate.unlink(missing_ok=True)
 
 
 def apps(folder):
@@ -157,24 +180,54 @@ def notarize(folder, image, work):
          "-fs", "HFS+", "-format", "UDZO", image])
     run(["codesign", "--force", "--timestamp", "--sign", state["identity"],
          "--keychain", state["keychain"], image])
+    submission = submit(image, state, work)
+    run(["hdiutil", "verify", image])
+    print(f"Notarized {image.name} (submission {submission})")
+
+
+def submit(path, state, work):
+    """Notarize and staple path; return the submission id."""
     auth = ["--keychain-profile", state["profile"], "--keychain", state["keychain"]]
-    submission = run(["xcrun", "notarytool", "submit", image, *auth,
+    submission = run(["xcrun", "notarytool", "submit", path, *auth,
                       "--wait", "--timeout", "90m", "--output-format", "json"], check=False)
     try:
         result = json.loads(submission.stdout)
     except ValueError:
         raise RuntimeError("Notarization did not return JSON: " + submission.stderr) from None
-    write_json(work / "notary-result.json", result)
+    diagnostics = work / f"notary-{path.suffix[1:]}"
+    write_json(Path(f"{diagnostics}-result.json"), result)
     if result.get("id"):
         log = run(["xcrun", "notarytool", "log", result["id"], *auth], check=False)
         if log.returncode == 0:
-            (work / "notary-log.json").write_text(log.stdout)
+            Path(f"{diagnostics}-log.json").write_text(log.stdout)
     if submission.returncode or result.get("status") != "Accepted":
-        raise RuntimeError("Apple did not accept notarization; inspect notary-result.json and notary-log.json")
-    run(["xcrun", "stapler", "staple", image])
-    run(["xcrun", "stapler", "validate", image])
-    run(["hdiutil", "verify", image])
-    print(f"Notarized {image.name} (submission {result['id']})")
+        raise RuntimeError(f"Apple did not accept notarization of {path.name}; inspect {diagnostics.name}-result.json and {diagnostics.name}-log.json")
+    run(["xcrun", "stapler", "staple", path])
+    run(["xcrun", "stapler", "validate", path])
+    return result["id"]
+
+
+def setup_package(folder, package, work):
+    """Rebuild the setup package from the signed apps; sign and notarize it with an installer identity."""
+    state = load_state(work)
+    verify_signatures(folder, state["team"])
+    identity = state.get("installer_identity")
+    signing = [f"-DSIGN_IDENTITY={identity}", f"-DKEYCHAIN={state['keychain']}"] if identity else []
+    run(["cmake", f"-DAPPS_DIR={folder}", f"-DOUTPUT={package}", *signing,
+         "-P", SOURCE_DIR / "cmake/CreateMacOSSetup.cmake"])
+    if not identity:
+        print(f"::warning::{package.name} is not signed: the MACOS_INSTALLER_CERTIFICATE secrets are not configured")
+        return
+    signature = run(["pkgutil", "--check-signature", package]).stdout
+    if "Developer ID Installer:" not in signature or f"({state['team']})" not in signature:
+        raise RuntimeError(f"Missing expected Developer ID Installer signature: {package.name}")
+    submission = submit(package, state, work)
+    with tempfile.TemporaryDirectory(prefix="download-test-", dir=work) as temporary:
+        downloaded = Path(temporary) / package.name
+        shutil.copy2(package, downloaded)
+        run(["xattr", "-w", "com.apple.quarantine", f"0083;{int(time.time()):x};BallancedCI;", downloaded])
+        run(["spctl", "--assess", "--type", "install", "--verbose=4", downloaded])
+    print(f"Notarized {package.name} (submission {submission}); it passed Gatekeeper assessment")
 
 
 def verify_image(image, work):
@@ -229,10 +282,11 @@ def cleanup(work):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("setup", "sign", "notarize", "verify", "cleanup"))
+    parser.add_argument("operation", choices=("setup", "sign", "notarize", "verify", "setup-package", "cleanup"))
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--folder", type=Path, help="the disk image folder holding the two apps")
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--package", type=Path, help="the setup package to rebuild from --folder")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     if args.operation == "setup":
@@ -243,6 +297,8 @@ def main():
         sign_folder(args.folder.resolve(), work)
     elif args.operation == "notarize":
         notarize(args.folder.resolve(), args.image.resolve(), work)
+    elif args.operation == "setup-package":
+        setup_package(args.folder.resolve(), args.package.resolve(), work)
     else:
         verify_image(args.image.resolve(), work)
 

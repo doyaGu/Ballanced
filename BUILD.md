@@ -129,12 +129,14 @@ with `BallanceInstaller`; it needs nothing beyond CMake to build. A `.dmg`
 holds only `Ballance.app`, which carries the runtime,
 `LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
 player's original game data to `~/Library/Application Support/Ballance/Game`.
-Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is
+A static disk image also yields `dist/Ballance-<version>-<platform>-setup.pkg`,
+a macOS Installer package that puts both apps into `/Applications` and then
+opens Ballance Installer. Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is
 verified before and after archiving. Set `BALLANCE_DIST_DIR` to write
 elsewhere and `BALLANCE_PACKAGE_PLATFORM` to override the platform label.
 
 CI builds the same target. Pushing a `v<version>` tag that matches the project
-version runs `.github/workflows/release.yml`, which builds all fourteen packages
+version runs `.github/workflows/release.yml`, which builds all twenty-one packages
 and publishes them with `SHA256SUMS.txt` and a download table as a draft release.
 
 ## macOS release signing
@@ -142,6 +144,10 @@ and publishes them with `SHA256SUMS.txt` and a download table as a draft release
 When the secrets below are configured, the tag release signs both apps and every
 bundled Mach-O library with Developer ID, enables Hardened Runtime for both apps,
 submits each disk image to Apple and staples the accepted notarization ticket.
+With the optional installer certificate below, the release also signs each macOS
+setup package with Developer ID Installer, notarizes it and checks it with
+Gatekeeper; without it the setups are unsigned, and the release notes say how to
+open them.
 Each image must pass Gatekeeper assessment and a startup test with download
 quarantine attributes before the release is published. Without the secrets the
 macOS images are ad hoc signed, and the release notes tell users how to clear
@@ -152,8 +158,9 @@ account with permission to create Developer ID certificates. Install the downloa
 certificate on the Mac that generated its certificate signing request. In Keychain
 Access, export the identity from **My Certificates**, including its private key,
 as a password-protected `.p12` file. The same identity signs all four macOS packages.
-This DMG workflow does not need a Developer ID Installer certificate or a
-provisioning profile.
+No provisioning profile is needed. To sign the setup packages as well, create a
+**Developer ID Installer** certificate the same way and export it as a second
+`.p12`.
 
 Configure these repository Actions Secrets at
 <https://github.com/doyaGu/Ballanced/settings/secrets/actions>:
@@ -165,15 +172,18 @@ Configure these repository Actions Secrets at
 | `APPLE_ID` | Apple Account email used for notarization |
 | `APPLE_TEAM_ID` | Ten-character Developer Program Team ID matching the certificate |
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password generated for that Apple Account |
+| `MACOS_INSTALLER_CERTIFICATE_P12_BASE64` | Optional: Base64 of the Developer ID Installer `.p12` |
+| `MACOS_INSTALLER_CERTIFICATE_PASSWORD` | Optional: password of that `.p12`; set both or neither |
 
 Upload the P12 through standard input so it is not printed or stored in shell
 history:
 
 ```bash
 base64 -i /path/to/DeveloperID.p12 | gh secret set MACOS_CERTIFICATE_P12_BASE64 --repo doyaGu/Ballanced
+base64 -i /path/to/DeveloperIDInstaller.p12 | gh secret set MACOS_INSTALLER_CERTIFICATE_P12_BASE64 --repo doyaGu/Ballanced
 ```
 
-Set the other four values in the repository Secrets UI, or use `gh secret set
+Set the other values in the repository Secrets UI, or use `gh secret set
 SECRET_NAME --repo doyaGu/Ballanced` and enter the value at its prompt. Keep the
 P12, private key, and app-specific password out of commits, issue comments, and
 chat messages. CI generates its temporary keychain password and removes that

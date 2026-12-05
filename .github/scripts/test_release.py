@@ -73,20 +73,21 @@ class ReleaseTest(unittest.TestCase):
 
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 19)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 21)
         (dist / "Ballance-1.2.3-linux-arm64-modular.tar.gz").unlink()
         with self.assertRaisesRegex(RuntimeError, "linux-arm64-modular"):
             publishing.package_files(dist, "1.2.3")
 
-    def test_windows_and_linux_need_a_setup_and_macos_has_none(self):
-        for package, extension in (("windows-arm64-setup", "exe"), ("linux-x64-setup", "run")):
+    def test_every_platform_needs_a_setup_of_its_own_kind(self):
+        for package, extension in (("windows-arm64-setup", "exe"), ("macos-x64-setup", "pkg"),
+                                   ("linux-x64-setup", "run")):
             with self.subTest(package=package):
                 dist = self.packages()
                 (dist / f"Ballance-1.2.3-{package}.{extension}").unlink()
                 with self.assertRaisesRegex(RuntimeError, package):
                     publishing.package_files(dist, "1.2.3")
         for name in ("Ballance-1.2.3-macos-arm64-setup.dmg", "Ballance-1.2.3-linux-x64-setup.exe",
-                     "Ballance-1.2.3-windows-x64-setup.run"):
+                     "Ballance-1.2.3-windows-x64-setup.run", "Ballance-1.2.3-macos-arm64-setup.exe"):
             with self.subTest(name=name):
                 dist = self.packages()
                 (dist / name).write_text("x")
@@ -109,15 +110,21 @@ class ReleaseTest(unittest.TestCase):
         dist = self.packages()
         packages = publishing.package_files(dist, "1.2.3")
         checksums = publishing.write_checksums(packages, dist).read_text().splitlines()
-        self.assertEqual(len(checksums), 19)
+        self.assertEqual(len(checksums), 21)
         path = packages[("macos-arm64", "static")]
         self.assertIn(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}", checksums)
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 19)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 21)
         notes = publishing.release_notes(packages, "owner/repo", "v1.2.3", macos_notarized=False)
         for package in packages.values():
             self.assertIn(f"https://github.com/owner/repo/releases/download/v1.2.3/{package.name}", notes)
         self.assertIn("not notarized", notes)
-        self.assertNotIn("not notarized", publishing.release_notes(packages, "owner/repo", "v1.2.3", True))
+        self.assertIn("setups are **not signed**", notes)
+        notarized = publishing.release_notes(packages, "owner/repo", "v1.2.3", True)
+        self.assertNotIn("not notarized", notarized)
+        self.assertIn("setups are **not signed**", notarized)
+        signed = publishing.release_notes(packages, "owner/repo", "v1.2.3", True, True)
+        self.assertIn("disk images and setups are signed and notarized", signed)
+        self.assertNotIn("**not", signed)
 
     def test_moved_tag_prevents_upload(self):
         dist = self.packages()
@@ -151,6 +158,48 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Expected only Ballance Installer.app and Ballance.app"):
                 signing.notarize(self.folder, self.root / "release.dmg", work)
             executed.assert_not_called()
+
+    def test_installer_certificate_secrets_come_in_pairs(self):
+        secrets = {name: "x" for name in signing.REQUIRED_SECRETS}
+        secrets["APPLE_TEAM_ID"] = "ABCDEFGHIJ"
+        signing.check_secrets(secrets)
+        signing.check_secrets({**secrets, **{name: "x" for name in signing.INSTALLER_SECRETS}})
+        with self.assertRaisesRegex(RuntimeError, "MACOS_INSTALLER_CERTIFICATE_PASSWORD"):
+            signing.check_secrets({**secrets, "MACOS_INSTALLER_CERTIFICATE_P12_BASE64": "x"})
+
+    def test_setup_package_is_rebuilt_unsigned_without_an_installer_identity(self):
+        work = self.root / "signing"
+        work.mkdir()
+        signing.write_json(work / "state.json", {"identity": "identity", "team": "ABCDEFGHIJ", "profile": "profile", "keychain": "keychain"})
+        package = self.root / "Ballance-1.2.3-macos-arm64-setup.pkg"
+        with patch.object(signing, "verify_signatures") as verified, patch.object(signing, "run") as executed:
+            signing.setup_package(self.folder, package, work)
+        verified.assert_called_once_with(self.folder, "ABCDEFGHIJ")
+        [build] = [call.args[0] for call in executed.call_args_list]
+        self.assertEqual(build[0], "cmake")
+        self.assertIn(f"-DOUTPUT={package}", build)
+        self.assertFalse(any(str(argument).startswith("-DSIGN_IDENTITY") for argument in build))
+
+    def test_signed_setup_package_is_notarized_and_assessed(self):
+        work = self.root / "signing"
+        work.mkdir()
+        signing.write_json(work / "state.json", {"identity": "identity", "team": "ABCDEFGHIJ", "profile": "profile",
+                                                 "keychain": "keychain", "installer_identity": "Developer ID Installer: Test (ABCDEFGHIJ)"})
+        package = self.root / "Ballance-1.2.3-macos-arm64-setup.pkg"
+        package.write_bytes(b"xar!")
+        def command(args, **kwargs):
+            if args[0] == "pkgutil":
+                return subprocess.CompletedProcess(args, 0, "1. Developer ID Installer: Test (ABCDEFGHIJ)\n", "")
+            if "submit" in args:
+                return subprocess.CompletedProcess(args, 0, json.dumps({"id": "accepted", "status": "Accepted"}), "")
+            return subprocess.CompletedProcess(args, 0, "", "")
+        with patch.object(signing, "verify_signatures"), patch.object(signing, "run", side_effect=command) as executed:
+            signing.setup_package(self.folder, package, work)
+        calls = [call.args[0] for call in executed.call_args_list]
+        self.assertIn("-DSIGN_IDENTITY=Developer ID Installer: Test (ABCDEFGHIJ)", calls[0])
+        self.assertIn(["xcrun", "stapler", "staple", package], calls)
+        self.assertEqual(calls[-1][:4], ["spctl", "--assess", "--type", "install"])
+        self.assertTrue((work / "notary-pkg-result.json").exists())
 
     def test_bundles_are_signed_with_hardened_runtime_after_their_libraries(self):
         work = self.root / "signing"

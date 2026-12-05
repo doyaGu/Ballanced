@@ -1,0 +1,3 @@
+This installs Ballance and Ballance Installer into the Applications folder.
+
+Ballance needs the data of the original game, which this package does not contain. When the installation finishes, Ballance Installer opens and asks for the folder of your original Ballance installation, the one that contains base.cmo. It copies the game data into your user folder; the original stays untouched.

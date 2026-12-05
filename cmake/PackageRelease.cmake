@@ -24,6 +24,8 @@
 # original game's data. Without NSIS it is skipped, unless REQUIRE_SETUP is ON.
 # A static Linux package likewise yields Ballance-<version>-<platform>-setup.run,
 # a self-extracting shell script that installs into ~/.local/share/Ballance.
+# A static macOS disk image comes with Ballance-<version>-<platform>-setup.pkg,
+# which installs both apps into /Applications (see CreateMacOSSetup.cmake).
 #
 # Game assets that a local build staged are left out of every package.
 cmake_minimum_required(VERSION 3.25)
@@ -264,6 +266,14 @@ else ()
     endif ()
 endif ()
 message(STATUS "[Package] Wrote ${archive}")
+
+if (FORMAT STREQUAL "dmg" AND VARIANT STREQUAL "static")
+    set(setup "${DIST_DIR}/Ballance-${VERSION}-${PLATFORM}-setup.pkg")
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DAPPS_DIR=${volume}" "-DOUTPUT=${setup}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSSetup.cmake"
+            COMMAND_ERROR_IS_FATAL ANY)
+    message(STATUS "[Package] Wrote ${setup}")
+endif ()
 
 if (PLATFORM MATCHES "^linux-(.+)$" AND VARIANT STREQUAL "static")
     # ARCH, MACHINES (uname -m values) and SETUP_NAME fill in BallanceSetup.sh.in.
