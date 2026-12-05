@@ -72,6 +72,6 @@ ballance_set_cache_default(BALLANCE_DIST_DIR "${PROJECT_SOURCE_DIR}/dist" PATH
         "Directory that receives release packages from the dist target")
 
 # NeMo2 owns all engine module defaults and test dependency selection.
-find_package(SDL3 3.4.20 CONFIG REQUIRED)
+find_package(SDL3 3.4.22 CONFIG REQUIRED)
 set(NEMO_BUILD_STATIC "${BALLANCE_BUILD_STATIC}")
 set(NEMO_TARGET_ARCH "${BALLANCE_TARGET_ARCH}")
