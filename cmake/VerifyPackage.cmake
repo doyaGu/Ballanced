@@ -1,6 +1,9 @@
-# Verifies a release package folder, or a .zip/.tar.gz archive of one.
+# Verifies a release package folder, a .zip/.tar.gz archive of one, or a
+# macOS disk image.
 #
-#   cmake (-DPACKAGE_ROOT=<folder> | -DARCHIVE_PATH=<archive> [-DEXTRACT_ROOT=<dir>])
+#   cmake (-DPACKAGE_ROOT=<folder> [-DREQUIRE_README=ON|OFF]
+#          | -DARCHIVE_PATH=<archive> [-DEXTRACT_ROOT=<dir>]
+#          | -DDISK_IMAGE=<image.dmg>)
 #         -DBALLANCE_COMPONENT_MANIFEST=<build>/RuntimeComponents.cmake
 #         [-DBALLANCE_BUILD_STATIC=ON] [-DCHECK_SDL3_RUNTIME=ON|OFF]
 #         -P VerifyPackage.cmake
@@ -8,6 +11,9 @@
 # An archive must unpack into exactly one folder named after the archive. The
 # folder must pass the stage layout check, carry README.txt, LICENSE.txt and
 # VERSION.txt, and contain no game assets or Finder metadata.
+#
+# A disk image must hold exactly Ballance.app and Ballance Installer.app. The
+# game app must pass the bundle check and start; the installer must start.
 cmake_minimum_required(VERSION 3.25)
 
 if (NOT DEFINED BALLANCE_BUILD_STATIC)
@@ -15,6 +21,68 @@ if (NOT DEFINED BALLANCE_BUILD_STATIC)
 endif ()
 if (NOT DEFINED CHECK_SDL3_RUNTIME)
     set(CHECK_SDL3_RUNTIME ON)
+endif ()
+if (NOT DEFINED REQUIRE_README)
+    set(REQUIRE_README ON)
+endif ()
+
+if (DEFINED DISK_IMAGE AND NOT DISK_IMAGE STREQUAL "")
+    get_filename_component(DISK_IMAGE "${DISK_IMAGE}" ABSOLUTE)
+    find_program(hdiutil hdiutil REQUIRED)
+    # hdiutil refuses mount points on some volumes, such as RAM disks.
+    execute_process(COMMAND mktemp -d -t ballance-dmg OUTPUT_VARIABLE mount
+            OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${hdiutil}" attach -readonly -nobrowse -noautoopen -mountpoint "${mount}" "${DISK_IMAGE}"
+            OUTPUT_QUIET RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+        message(FATAL_ERROR "Failed to mount ${DISK_IMAGE}")
+    endif ()
+    file(GLOB entries LIST_DIRECTORIES TRUE RELATIVE "${mount}" "${mount}/*")
+    set(failure "")
+    list(SORT entries)
+    if (NOT entries STREQUAL "Ballance Installer.app;Ballance.app")
+        set(failure "The disk image must hold only Ballance.app and Ballance Installer.app, found: ${entries}")
+    endif ()
+    if (failure STREQUAL "")
+        set(game "${mount}/Ballance.app")
+        execute_process(COMMAND "${CMAKE_COMMAND}" "-DAPP_BUNDLE=${game}"
+                "-DBALLANCE_COMPONENT_MANIFEST=${BALLANCE_COMPONENT_MANIFEST}"
+                "-DBALLANCE_BUILD_STATIC=${BALLANCE_BUILD_STATIC}"
+                "-DCHECK_SDL3_RUNTIME=${CHECK_SDL3_RUNTIME}" -DCHECK_ASSETS=OFF -DCHECK_LAUNCH=ON
+                -P "${CMAKE_CURRENT_LIST_DIR}/VerifyMacOSAppBundle.cmake"
+                RESULT_VARIABLE result)
+        if (NOT result EQUAL 0)
+            set(failure "Ballance.app failed verification")
+        endif ()
+    endif ()
+    if (failure STREQUAL "")
+        foreach (file IN ITEMS LICENSE.txt VERSION.txt Licenses)
+            if (NOT EXISTS "${game}/Contents/Resources/${file}")
+                set(failure "Ballance.app is missing Contents/Resources/${file}")
+            endif ()
+        endforeach ()
+        foreach (asset IN ITEMS "3D Entities" Sounds Text Textures base.cmo Database.tdb README.txt)
+            if (EXISTS "${game}/Contents/Resources/${asset}")
+                set(failure "Ballance.app must not contain ${asset}")
+            endif ()
+        endforeach ()
+    endif ()
+    if (failure STREQUAL "")
+        set(installer "${mount}/Ballance Installer.app")
+        execute_process(COMMAND codesign --verify --deep --strict "${installer}" RESULT_VARIABLE result)
+        execute_process(COMMAND "${installer}/Contents/MacOS/BallanceInstaller" --check
+                WORKING_DIRECTORY "/" RESULT_VARIABLE check OUTPUT_VARIABLE output TIMEOUT 15)
+        if (NOT result EQUAL 0 OR NOT check EQUAL 0 OR NOT output MATCHES "^Ballance Installer")
+            set(failure "Ballance Installer.app failed verification")
+        endif ()
+    endif ()
+    execute_process(COMMAND "${hdiutil}" detach "${mount}" OUTPUT_QUIET)
+    execute_process(COMMAND rmdir "${mount}")
+    if (NOT failure STREQUAL "")
+        message(FATAL_ERROR "${failure}")
+    endif ()
+    message(STATUS "[Package] Disk image verification complete")
+    return()
 endif ()
 
 if (DEFINED ARCHIVE_PATH AND NOT ARCHIVE_PATH STREQUAL "")
@@ -60,7 +128,11 @@ if (NOT result EQUAL 0)
     message(FATAL_ERROR "Package runtime layout is invalid: ${PACKAGE_ROOT}")
 endif ()
 
-foreach (file IN ITEMS README.txt LICENSE.txt VERSION.txt)
+set(required_files LICENSE.txt VERSION.txt)
+if (REQUIRE_README)
+    list(PREPEND required_files README.txt)
+endif ()
+foreach (file IN LISTS required_files)
     if (NOT EXISTS "${PACKAGE_ROOT}/${file}")
         message(FATAL_ERROR "Package is missing ${file}")
     endif ()

@@ -19,16 +19,26 @@ download.
 
 ### Installation
 
-1. Get a legal copy of the original Ballance game.
-2. Unpack the package anywhere outside the original game folder. On macOS, open
-   the `.dmg` and drag the `Ballance-…` folder to a writable place.
-3. Copy `3D Entities/`, `Sounds/`, `Text/`, `Textures/`, `base.cmo` and
+You need a legal copy of the original Ballance game.
+
+On Windows and Linux:
+
+1. Unpack the package anywhere outside the original game folder.
+2. Copy `3D Entities/`, `Sounds/`, `Text/`, `Textures/`, `base.cmo` and
    `Database.tdb` from the original game into that folder, next to `Bin/`.
-4. Run `Bin\Player.exe` on Windows or `Bin/Player` on Linux and macOS.
+3. Run `Bin\Player.exe` on Windows or `Bin/Player` on Linux.
 
 The package's `README.txt` has the same steps, in English and Chinese. Windows
 does not require compatibility mode or registry edits. Do not unpack a package
 into the original game folder: it would replace the original `Bin/Player.exe`.
+
+On macOS:
+
+1. Open the `.dmg` and drag Ballance and Ballance Installer to Applications.
+2. Open Ballance Installer and choose the original game folder. It copies the
+   game data to `~/Library/Application Support/Ballance/Game`.
+3. Open Ballance. `Player.ini` and `Player.log` are in
+   `~/Library/Application Support/Ballance`.
 
 ### Flat layout (alternative)
 

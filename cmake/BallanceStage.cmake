@@ -198,6 +198,27 @@ if (BALLANCE_BUILD_STATIC)
 else ()
     set(_ballance_package_variant modular)
 endif ()
+set(_ballance_package_app_args)
+if (APPLE)
+    set(_ballance_app_min_macos "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    if (NOT _ballance_app_min_macos)
+        set(_ballance_app_min_macos "13.0")
+    endif ()
+    set(_ballance_app_icon_arg)
+    if (BALLANCE_APP_ICON)
+        list(APPEND _ballance_app_icon_arg "-DICON_SOURCE:FILEPATH=${BALLANCE_APP_ICON}")
+    endif ()
+endif ()
+if (APPLE AND TARGET BallanceInstaller)
+    # The disk image holds Ballance.app and Ballance Installer.app.
+    list(APPEND _ballance_package_app_args
+            "-DINSTALLER_EXECUTABLE:FILEPATH=$<TARGET_FILE:BallanceInstaller>"
+            "-DAPP_BUNDLE_IDENTIFIER:STRING=${BALLANCE_APP_BUNDLE_IDENTIFIER}"
+            "-DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}"
+            "-DAPP_MIN_MACOS_VERSION:STRING=${_ballance_app_min_macos}"
+            "-DSIGN_IDENTITY:STRING=${BALLANCE_APP_SIGN_IDENTITY}"
+            ${_ballance_app_icon_arg})
+endif ()
 add_custom_target(dist
         COMMAND "${CMAKE_COMMAND}"
                 "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"
@@ -211,6 +232,7 @@ add_custom_target(dist
                 "-DHOMEPAGE=${PROJECT_HOMEPAGE_URL}"
                 "-DBALLANCE_COMPONENT_MANIFEST:FILEPATH=${_ballance_component_manifest}"
                 "-DCHECK_SDL3_RUNTIME:BOOL=${_ballance_check_sdl3_runtime}"
+                ${_ballance_package_app_args}
                 -P "${CMAKE_CURRENT_LIST_DIR}/PackageRelease.cmake"
         COMMENT "Packaging Ballance-${PROJECT_VERSION}-${BALLANCE_PACKAGE_PLATFORM}-${_ballance_package_variant}.${_ballance_package_format}"
         USES_TERMINAL
@@ -219,13 +241,8 @@ add_custom_target(dist
 add_dependencies(dist stage)
 
 if (APPLE)
-    set(_ballance_app_min_macos "${CMAKE_OSX_DEPLOYMENT_TARGET}")
-    if (NOT _ballance_app_min_macos)
-        set(_ballance_app_min_macos "13.0")
-    endif ()
-    set(_ballance_app_icon_arg)
-    if (BALLANCE_APP_ICON)
-        list(APPEND _ballance_app_icon_arg "-DICON_SOURCE:FILEPATH=${BALLANCE_APP_ICON}")
+    if (TARGET BallanceInstaller)
+        add_dependencies(dist BallanceInstaller)
     endif ()
     add_custom_target(macos_app
             COMMAND "${CMAKE_COMMAND}"
@@ -241,24 +258,6 @@ if (APPLE)
                     -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
             DEPENDS stage
             COMMENT "Packaging macOS app bundle ${BALLANCE_APP_OUTPUT}"
-            USES_TERMINAL
-            VERBATIM
-    )
-    add_custom_target(macos_dmg
-            COMMAND "${CMAKE_COMMAND}"
-                    "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"
-                    "-DAPP_OUTPUT:PATH=${BALLANCE_APP_OUTPUT}"
-                    "-DDMG_OUTPUT:PATH=${CMAKE_BINARY_DIR}/${BALLANCE_APP_NAME}.dmg"
-                    "-DAPP_NAME:STRING=${BALLANCE_APP_NAME}"
-                    "-DAPP_BUNDLE_IDENTIFIER:STRING=${BALLANCE_APP_BUNDLE_IDENTIFIER}"
-                    "-DAPP_SHORT_VERSION:STRING=${PROJECT_VERSION}"
-                    "-DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}"
-                    "-DAPP_MIN_MACOS_VERSION:STRING=${_ballance_app_min_macos}"
-                    "-DSIGN_IDENTITY:STRING=${BALLANCE_APP_SIGN_IDENTITY}"
-                    ${_ballance_app_icon_arg}
-                    -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
-            DEPENDS stage
-            COMMENT "Packaging macOS DMG image ${CMAKE_BINARY_DIR}/${BALLANCE_APP_NAME}.dmg"
             USES_TERMINAL
             VERBATIM
     )

@@ -4,12 +4,22 @@
 #         -DSOURCE_DIR=<source> -DVERSION=<x.y.z> -DPLATFORM=<os-arch>
 #         -DVARIANT=static|modular -DFORMAT=zip|tar.gz|dmg
 #         -DBALLANCE_COMPONENT_MANIFEST=<build>/RuntimeComponents.cmake
-#         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF] -P PackageRelease.cmake
+#         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF]
+#         [-DINSTALLER_EXECUTABLE=<build>/BallanceInstaller] (dmg only)
+#         [-DAPP_BUNDLE_IDENTIFIER=<id>] [-DAPP_VERSION=<x.y.z.w>]
+#         [-DAPP_MIN_MACOS_VERSION=13.0] [-DICON_SOURCE=<icon>]
+#         [-DSIGN_IDENTITY=-|NONE|<identity>] -P PackageRelease.cmake
 #
-# The package is one folder, Ballance-<version>-<platform>-<variant>, holding the
-# runtime, README.txt, LICENSE.txt and VERSION.txt. Game assets that a local
-# build staged are left out. WORK_DIR/<name> keeps the unpacked folder, which
-# release signing works on before it rebuilds the disk image.
+# A zip or tar.gz package is one folder, Ballance-<version>-<platform>-<variant>,
+# holding the runtime, README.txt, LICENSE.txt and VERSION.txt.
+#
+# A dmg holds exactly Ballance.app and Ballance Installer.app. The game app
+# carries the runtime, LICENSE.txt and VERSION.txt; the installer copies the
+# player's original game data to ~/Library/Application Support/Ballance/Game.
+# WORK_DIR/<name> keeps the volume's folder, which release signing works on
+# before it rebuilds the disk image.
+#
+# Game assets that a local build staged are left out of every package.
 cmake_minimum_required(VERSION 3.25)
 
 foreach (required IN ITEMS STAGE_ROOT WORK_DIR DIST_DIR SOURCE_DIR VERSION PLATFORM VARIANT FORMAT
@@ -36,12 +46,26 @@ endif ()
 if (NOT DEFINED CHECK_SDL3_RUNTIME)
     set(CHECK_SDL3_RUNTIME ON)
 endif ()
+if (FORMAT STREQUAL "dmg")
+    if (NOT DEFINED INSTALLER_EXECUTABLE OR NOT EXISTS "${INSTALLER_EXECUTABLE}")
+        message(FATAL_ERROR "A dmg needs INSTALLER_EXECUTABLE, the built BallanceInstaller")
+    endif ()
+    if (NOT DEFINED SIGN_IDENTITY)
+        set(SIGN_IDENTITY "-")
+    endif ()
+endif ()
 foreach (path_var IN ITEMS STAGE_ROOT WORK_DIR DIST_DIR SOURCE_DIR)
     get_filename_component(${path_var} "${${path_var}}" ABSOLUTE)
 endforeach ()
 
 set(name "Ballance-${VERSION}-${PLATFORM}-${VARIANT}")
-set(package "${WORK_DIR}/${name}")
+if (FORMAT STREQUAL "dmg")
+    # The runtime folder becomes the app's Resources; the volume folder holds the apps.
+    set(package "${WORK_DIR}/runtime")
+    set(volume "${WORK_DIR}/${name}")
+else ()
+    set(package "${WORK_DIR}/${name}")
+endif ()
 set(archive "${DIST_DIR}/${name}.${FORMAT}")
 set(asset_items "3D Entities" Sounds Text Textures base.cmo Database.tdb)
 message(STATUS "[Package] ${name}.${FORMAT}")
@@ -57,31 +81,16 @@ foreach (item IN LISTS asset_items)
     endif ()
 endforeach ()
 
-# README.txt
-if (PLATFORM MATCHES "^windows-")
+# README.txt, which the disk image leaves out: its two apps explain themselves.
+if (FORMAT STREQUAL "dmg")
+    set(readme OFF)
+elseif (PLATFORM MATCHES "^windows-")
     set(PLAYER_COMMAND_EN "double-click Bin\\Player.exe")
     set(PLAYER_COMMAND_ZH "双击 Bin\\Player.exe")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like, for example to your Desktop.")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置，例如桌面。")
     set(PLATFORM_NOTES_EN "")
     set(PLATFORM_NOTES_ZH "")
-elseif (PLATFORM MATCHES "^macos-")
-    set(PLAYER_COMMAND_EN "open Terminal in this folder and run ./Bin/Player")
-    set(PLAYER_COMMAND_ZH "在本文件夹打开“终端”，运行 ./Bin/Player")
-    set(STEP_UNPACK_EN "Open the disk image and drag the ${name} folder to a writable
-   place such as your Documents folder. The game cannot run from the disk image.")
-    set(STEP_UNPACK_ZH "打开磁盘映像，把 ${name} 文件夹拖到“文稿”等可写的位置。
-   不能直接在磁盘映像里运行。")
-    set(PLATFORM_NOTES_EN "
-   If macOS says the player cannot be opened because it is from an unidentified
-   developer, this build was not notarized. Clear the download flag once:
-       xattr -dr com.apple.quarantine \"/path/to/${name}\"
-")
-    set(PLATFORM_NOTES_ZH "
-   如果 macOS 提示无法打开来自身份不明开发者的程序，说明这个版本没有经过公证。
-   运行一次下面的命令清除下载标记即可：
-       xattr -dr com.apple.quarantine \"/path/to/${name}\"
-")
 else ()
     set(PLAYER_COMMAND_EN "run ./Bin/Player from this folder")
     set(PLAYER_COMMAND_ZH "在本文件夹运行 ./Bin/Player")
@@ -103,17 +112,19 @@ if (VARIANT STREQUAL "modular")
 else ()
     set(PACKAGE_LAYOUT "        3D Entities/  Bin/  Fonts/  Licenses/  Sounds/  Text/  Textures/")
 endif ()
-set(BALLANCE_VERSION "${VERSION}")
-set(PACKAGE_PLATFORM "${PLATFORM}")
-set(PACKAGE_VARIANT "${VARIANT}")
-set(PACKAGE_NAME "${name}")
-set(PROJECT_HOMEPAGE "${HOMEPAGE}")
-configure_file("${CMAKE_CURRENT_LIST_DIR}/package/README.txt.in" "${package}/README.txt" @ONLY)
-if (PLATFORM MATCHES "^windows-")
-    # Notepad and other Windows editors expect CRLF line endings.
-    file(READ "${package}/README.txt" readme)
-    string(REPLACE "\n" "\r\n" readme "${readme}")
-    file(WRITE "${package}/README.txt" "${readme}")
+if (NOT DEFINED readme)
+    set(BALLANCE_VERSION "${VERSION}")
+    set(PACKAGE_PLATFORM "${PLATFORM}")
+    set(PACKAGE_VARIANT "${VARIANT}")
+    set(PACKAGE_NAME "${name}")
+    set(PROJECT_HOMEPAGE "${HOMEPAGE}")
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/package/README.txt.in" "${package}/README.txt" @ONLY)
+    if (PLATFORM MATCHES "^windows-")
+        # Notepad and other Windows editors expect CRLF line endings.
+        file(READ "${package}/README.txt" readme)
+        string(REPLACE "\n" "\r\n" readme "${readme}")
+        file(WRITE "${package}/README.txt" "${readme}")
+    endif ()
 endif ()
 
 # LICENSE.txt
@@ -179,6 +190,9 @@ if (VARIANT STREQUAL "static")
 endif ()
 set(verify_args "-DBALLANCE_COMPONENT_MANIFEST=${BALLANCE_COMPONENT_MANIFEST}"
         "-DBALLANCE_BUILD_STATIC=${static}" "-DCHECK_SDL3_RUNTIME=${CHECK_SDL3_RUNTIME}")
+if (FORMAT STREQUAL "dmg")
+    list(APPEND verify_args -DREQUIRE_README=OFF)
+endif ()
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DPACKAGE_ROOT=${package}" ${verify_args}
         -P "${CMAKE_CURRENT_LIST_DIR}/VerifyPackage.cmake"
         RESULT_VARIABLE result)
@@ -190,10 +204,38 @@ file(MAKE_DIRECTORY "${DIST_DIR}")
 file(REMOVE "${archive}")
 if (FORMAT STREQUAL "dmg")
     find_program(hdiutil hdiutil REQUIRED)
-    # The volume holds just the package folder, which users drag somewhere writable.
-    execute_process(COMMAND "${hdiutil}" create -ov -volname Ballance -srcfolder "${WORK_DIR}"
+    set(app_args "-DAPP_SHORT_VERSION=${VERSION}" "-DSIGN_IDENTITY=${SIGN_IDENTITY}")
+    foreach (option IN ITEMS APP_VERSION APP_MIN_MACOS_VERSION ICON_SOURCE)
+        if (DEFINED ${option} AND NOT "${${option}}" STREQUAL "")
+            list(APPEND app_args "-D${option}=${${option}}")
+        endif ()
+    endforeach ()
+    set(game_id_arg)
+    set(installer_id_arg)
+    if (DEFINED APP_BUNDLE_IDENTIFIER AND NOT APP_BUNDLE_IDENTIFIER STREQUAL "")
+        set(game_id_arg "-DAPP_BUNDLE_IDENTIFIER=${APP_BUNDLE_IDENTIFIER}")
+        set(installer_id_arg "-DAPP_BUNDLE_IDENTIFIER=${APP_BUNDLE_IDENTIFIER}.installer")
+    endif ()
+    file(MAKE_DIRECTORY "${volume}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DSTAGE_ROOT=${package}"
+            "-DAPP_OUTPUT=${volume}/Ballance.app" ${app_args} ${game_id_arg}
+            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
+            COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DINSTALLER_EXECUTABLE=${INSTALLER_EXECUTABLE}"
+            "-DSDL3_LIBRARY=${package}/Bin/libSDL3.0.dylib"
+            "-DAPP_OUTPUT=${volume}/Ballance Installer.app" ${app_args} ${installer_id_arg}
+            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSInstaller.cmake"
+            COMMAND_ERROR_IS_FATAL ANY)
+    file(REMOVE_RECURSE "${package}")
+    execute_process(COMMAND "${hdiutil}" create -ov -volname Ballance -srcfolder "${volume}"
             -fs HFS+ -format UDZO "${archive}"
             OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DDISK_IMAGE=${archive}" ${verify_args}
+            -P "${CMAKE_CURRENT_LIST_DIR}/VerifyPackage.cmake"
+            RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+        message(FATAL_ERROR "Disk image failed verification: ${archive}")
+    endif ()
 else ()
     if (FORMAT STREQUAL "zip")
         set(tar_args cf "${archive}" --format=zip)

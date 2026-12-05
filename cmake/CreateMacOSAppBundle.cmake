@@ -13,8 +13,6 @@
 #         [-DAPP_MIN_MACOS_VERSION=13.0]
 #         [-DSIGN_IDENTITY=-|NONE|<identity>]
 #         [-DREQUIRE_ASSETS=OFF|ON]
-#         [-DZIP_OUTPUT=<path/to/Ballance.zip>]
-#         [-DDMG_OUTPUT=<path/to/Ballance.dmg>]
 #         -P CreateMacOSAppBundle.cmake
 
 if (NOT APPLE)
@@ -138,54 +136,7 @@ function(_binary_has_rpath binary_path expected_rpath out_var)
     endforeach ()
 endfunction()
 
-function(_build_icns source_icon output_icns work_dir)
-    string(TOLOWER "${source_icon}" _icon_lc)
-    if (_icon_lc MATCHES "\\.icns$")
-        file(COPY_FILE "${source_icon}" "${output_icns}")
-        return()
-    endif ()
-
-    find_program(_sips sips REQUIRED)
-    find_program(_iconutil iconutil REQUIRED)
-
-    set(_iconset_dir "${work_dir}/AppIcon.iconset")
-    set(_base_png "${work_dir}/AppIcon-base.png")
-    file(REMOVE_RECURSE "${_iconset_dir}" "${_base_png}")
-    file(MAKE_DIRECTORY "${_iconset_dir}")
-
-    execute_process(
-            COMMAND "${_sips}" -s format png "${source_icon}" --out "${_base_png}"
-            OUTPUT_QUIET
-            COMMAND_ERROR_IS_FATAL ANY
-    )
-
-    foreach (_spec IN ITEMS
-            "16:icon_16x16.png"
-            "32:icon_16x16@2x.png"
-            "32:icon_32x32.png"
-            "64:icon_32x32@2x.png"
-            "128:icon_128x128.png"
-            "256:icon_128x128@2x.png"
-            "256:icon_256x256.png"
-            "512:icon_256x256@2x.png"
-            "512:icon_512x512.png"
-            "1024:icon_512x512@2x.png")
-        string(REPLACE ":" ";" _parts "${_spec}")
-        list(GET _parts 0 _px)
-        list(GET _parts 1 _filename)
-        execute_process(
-                COMMAND "${_sips}" -z "${_px}" "${_px}" "${_base_png}" --out "${_iconset_dir}/${_filename}"
-                OUTPUT_QUIET
-                COMMAND_ERROR_IS_FATAL ANY
-        )
-    endforeach ()
-
-    execute_process(
-            COMMAND "${_iconutil}" -c icns "${_iconset_dir}" -o "${output_icns}"
-            COMMAND_ERROR_IS_FATAL ANY
-    )
-    file(REMOVE_RECURSE "${_iconset_dir}" "${_base_png}")
-endfunction()
+include("${CMAKE_CURRENT_LIST_DIR}/MacOSBundleIcon.cmake")
 
 get_filename_component(_app_parent "${APP_OUTPUT}" DIRECTORY)
 get_filename_component(_app_basename "${APP_OUTPUT}" NAME)
@@ -250,14 +201,15 @@ if (EXISTS "${_resources_dir}/Bin/Player.ini")
     endif ()
 endif ()
 
-# In static builds, CK2_3D.ini is installed in Bin/; mirror it at Resources root too.
-if (EXISTS "${_resources_dir}/Bin/CK2_3D.ini" AND NOT EXISTS "${_resources_dir}/CK2_3D.ini")
-    file(COPY_FILE "${_resources_dir}/Bin/CK2_3D.ini" "${_resources_dir}/CK2_3D.ini")
+# A static build links the render engine into Player, which leaves Bin/ for
+# Contents/MacOS; the engine then reads CK2_3D.ini from Contents/Resources.
+if (EXISTS "${_resources_dir}/Bin/CK2_3D.ini")
+    file(RENAME "${_resources_dir}/Bin/CK2_3D.ini" "${_resources_dir}/CK2_3D.ini")
 endif ()
 
 # Generate app icon.
 set(_icon_name "Ballance")
-_build_icns("${ICON_SOURCE}" "${_resources_dir}/${_icon_name}.icns" "${_staging_work}")
+ballance_build_icns("${ICON_SOURCE}" "${_resources_dir}/${_icon_name}.icns" "${_staging_work}")
 
 # Generate Info.plist and PkgInfo.
 set(BALLANCE_APP_NAME "${APP_NAME}")
@@ -356,46 +308,3 @@ endif ()
 file(RENAME "${_staging_app}" "${APP_OUTPUT}")
 file(REMOVE_RECURSE "${_staging_work}")
 message(STATUS "[MacOSApp] Created bundle: ${APP_OUTPUT}")
-
-# Optional macOS-preserving ZIP archive.
-if (DEFINED ZIP_OUTPUT AND NOT ZIP_OUTPUT STREQUAL "")
-    find_program(_ditto ditto REQUIRED)
-    get_filename_component(ZIP_OUTPUT "${ZIP_OUTPUT}" ABSOLUTE)
-    get_filename_component(_zip_parent "${ZIP_OUTPUT}" DIRECTORY)
-    file(MAKE_DIRECTORY "${_zip_parent}")
-    file(REMOVE "${ZIP_OUTPUT}")
-    message(STATUS "[MacOSApp] Creating ZIP archive: ${ZIP_OUTPUT}")
-    execute_process(
-            COMMAND "${_ditto}" -c -k --sequesterRsrc --keepParent "${APP_OUTPUT}" "${ZIP_OUTPUT}"
-            COMMAND_ERROR_IS_FATAL ANY
-    )
-endif ()
-
-# Optional drag-to-Applications DMG image.
-if (DEFINED DMG_OUTPUT AND NOT DMG_OUTPUT STREQUAL "")
-    find_program(_hdiutil hdiutil REQUIRED)
-    find_program(_ditto ditto REQUIRED)
-    get_filename_component(DMG_OUTPUT "${DMG_OUTPUT}" ABSOLUTE)
-    get_filename_component(_dmg_parent "${DMG_OUTPUT}" DIRECTORY)
-    file(MAKE_DIRECTORY "${_dmg_parent}")
-    set(_dmg_stage "${_dmg_parent}/.${_app_basename}.dmg-stage")
-    file(REMOVE_RECURSE "${_dmg_stage}")
-    file(MAKE_DIRECTORY "${_dmg_stage}")
-    execute_process(
-            COMMAND "${_ditto}" "${APP_OUTPUT}" "${_dmg_stage}/${_app_basename}"
-            COMMAND_ERROR_IS_FATAL ANY
-    )
-    file(CREATE_LINK "/Applications" "${_dmg_stage}/Applications" SYMBOLIC)
-    file(REMOVE "${DMG_OUTPUT}")
-    message(STATUS "[MacOSApp] Creating DMG image: ${DMG_OUTPUT}")
-    execute_process(
-            COMMAND "${_hdiutil}" create
-                    -volname "${APP_DISPLAY_NAME}"
-                    -srcfolder "${_dmg_stage}"
-                    -ov
-                    -format UDZO
-                    "${DMG_OUTPUT}"
-            COMMAND_ERROR_IS_FATAL ANY
-    )
-    file(REMOVE_RECURSE "${_dmg_stage}")
-endif ()

@@ -112,11 +112,14 @@ cmake --build --preset windows-x86-runtime-package
 The `dist` target stages the runtime, then writes
 `dist/Ballance-<version>-<platform>-<variant>` as `.zip` on Windows, `.dmg` on
 macOS and `.tar.gz` on Linux. `<variant>` is `modular` for the `runtime` presets
-and `static` for the `static` presets. The package unpacks into one folder of
-the same name that holds the runtime, `README.txt` (installation steps for
-players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
-revisions). Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package
-is verified before and after archiving. Set `BALLANCE_DIST_DIR` to write
+and `static` for the `static` presets. A `.zip` or `.tar.gz` unpacks into one
+folder of the same name that holds the runtime, `README.txt` (installation steps
+for players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
+revisions). A `.dmg` holds only `Ballance.app`, which carries the runtime,
+`LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
+player's original game data to `~/Library/Application Support/Ballance/Game`.
+Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is
+verified before and after archiving. Set `BALLANCE_DIST_DIR` to write
 elsewhere and `BALLANCE_PACKAGE_PLATFORM` to override the platform label.
 
 CI builds the same target. Pushing a `v<version>` tag that matches the project
@@ -125,8 +128,8 @@ and publishes them with `SHA256SUMS.txt` and a download table as a draft release
 
 ## macOS release signing
 
-When the secrets below are configured, the tag release signs `Player` and every
-bundled Mach-O library with Developer ID, enables Hardened Runtime for Player,
+When the secrets below are configured, the tag release signs both apps and every
+bundled Mach-O library with Developer ID, enables Hardened Runtime for both apps,
 submits each disk image to Apple and staples the accepted notarization ticket.
 Each image must pass Gatekeeper assessment and a startup test with download
 quarantine attributes before the release is published. Without the secrets the

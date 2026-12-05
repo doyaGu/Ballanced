@@ -80,13 +80,15 @@ def release_notes(packages, repo, tag, macos_notarized):
         rows.append(f"| {system} {label} | {link(packages[(platform, 'static')])} | {link(packages[(platform, 'modular')])} |")
     macos = ("The macOS disk images are signed and notarized by Apple."
              if macos_notarized else
-             "The macOS disk images are **not notarized**. After copying the folder out of the disk image, "
-             "run `xattr -dr com.apple.quarantine <folder>` once before starting the game.")
+             "The macOS disk images are **not notarized**. After dragging Ballance and Ballance Installer "
+             "to Applications, run `xattr -dr com.apple.quarantine /Applications/Ballance.app "
+             "\"/Applications/Ballance Installer.app\"` once before opening them.")
     return "\n".join([
         "## Which file do I download?",
         "",
         "This release does not contain the original game's data: you need your own copy of Ballance. "
-        "Each package has a README.txt that explains how to copy the original data next to its `Bin` folder.",
+        "On Windows and Linux, the package's README.txt explains how to copy the original data next to its "
+        "`Bin` folder. On macOS, open Ballance Installer from the disk image and choose your Ballance folder.",
         "",
         "| System | **static** (to play) | modular (for mods) |",
         "| --- | --- | --- |",

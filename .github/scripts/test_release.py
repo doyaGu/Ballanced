@@ -15,10 +15,14 @@ class ReleaseTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.stage = self.root / "package" / "Ballance-1.2.3-macos-arm64-static"
-        (self.stage / "Bin").mkdir(parents=True)
-        self.player = self.stage / "Bin/Player"
+        self.folder = self.root / "package" / "Ballance-1.2.3-macos-arm64-static"
+        self.app = self.folder / "Ballance.app"
+        self.player = self.app / "Contents/MacOS/Player"
+        self.player.parent.mkdir(parents=True)
         self.player.write_bytes(b"\xcf\xfa\xed\xfe" + b"fixture")
+        installer = self.folder / "Ballance Installer.app/Contents/MacOS/BallanceInstaller"
+        installer.parent.mkdir(parents=True)
+        installer.write_bytes(b"\xcf\xfa\xed\xfe" + b"fixture")
         self.revision = "a" * 40
 
     def packages(self, version="1.2.3"):
@@ -43,28 +47,30 @@ class ReleaseTest(unittest.TestCase):
                 signing.run(["security", "import", "private-argument"], sensitive=True)
         self.assertNotIn("private-", str(error.exception))
 
-    def test_all_macho_libraries_are_discovered_and_symlink_aliases_are_not_resigned(self):
-        library = self.stage / "Bin/libSDL3.dylib"
+    def test_libraries_are_signed_before_the_executable_and_symlink_aliases_are_skipped(self):
+        bin_dir = self.app / "Contents/Resources/Bin"
+        bin_dir.mkdir(parents=True)
+        library = bin_dir / "libSDL3.0.dylib"
         library.write_bytes(b"\xca\xfe\xba\xbe" + b"fixture")
-        (self.stage / "Bin/alias.dylib").symlink_to(library.name)
-        (self.stage / "Bin/config.ini").write_text("data")
-        self.assertEqual(set(signing.macho_files(self.stage)), {self.player, library})
+        (bin_dir / "alias.dylib").symlink_to(library.name)
+        (bin_dir / "config.ini").write_text("data")
+        self.assertEqual(signing.macho_files(self.app), [library, self.player])
 
     def test_external_symlink_is_rejected(self):
-        (self.stage / "Bin/external.dylib").symlink_to(self.root / "outside")
-        with self.assertRaisesRegex(RuntimeError, "leaves stage"):
-            signing.macho_files(self.stage)
+        (self.app / "Contents/external.dylib").symlink_to(self.root / "outside")
+        with self.assertRaisesRegex(RuntimeError, "leaves the app bundle"):
+            signing.macho_files(self.app)
 
     def test_adhoc_or_wrong_team_signature_is_rejected(self):
         with patch.object(signing, "run", return_value=subprocess.CompletedProcess([], 0, "", "Signature=adhoc\nTeamIdentifier=not set")):
             with self.assertRaisesRegex(RuntimeError, "Developer ID"):
-                signing.verify_signatures(self.stage, "ABCDEFGHIJ")
+                signing.verify_signatures(self.folder, "ABCDEFGHIJ")
 
     def test_runtime_in_path_does_not_count_as_hardened_runtime_flag(self):
         details = f"Executable={self.player}\nTeamIdentifier=ABCDEFGHIJ\nAuthority=Developer ID Application: Test\nTimestamp=now\nflags=0x0(none)\n"
         with patch.object(signing, "run", return_value=subprocess.CompletedProcess([], 0, "", details)):
             with self.assertRaisesRegex(RuntimeError, "Hardened Runtime"):
-                signing.verify_signatures(self.stage, "ABCDEFGHIJ")
+                signing.verify_signatures(self.folder, "ABCDEFGHIJ")
 
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
@@ -117,18 +123,32 @@ class ReleaseTest(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "{}", "")
         with patch.object(signing, "verify_signatures"), patch.object(signing, "run", side_effect=command) as executed:
             with self.assertRaisesRegex(RuntimeError, "did not accept"):
-                signing.notarize(self.stage, image, work)
+                signing.notarize(self.folder, image, work)
         self.assertFalse(any("stapler" in call.args[0] for call in executed.call_args_list))
 
-    def test_disk_image_holds_only_the_package_folder(self):
+    def test_disk_image_holds_only_the_two_apps(self):
         work = self.root / "signing"
         work.mkdir()
         signing.write_json(work / "state.json", {"identity": "identity", "team": "ABCDEFGHIJ", "profile": "profile", "keychain": "keychain"})
-        (self.stage.parent / "stray.txt").write_text("x")
-        with patch.object(signing, "verify_signatures"), patch.object(signing, "run") as executed:
-            with self.assertRaisesRegex(RuntimeError, "exactly one package folder"):
-                signing.notarize(self.stage, self.root / "release.dmg", work)
+        (self.folder / "README.txt").write_text("x")
+        with patch.object(signing, "run") as executed:
+            with self.assertRaisesRegex(RuntimeError, "Expected only Ballance Installer.app and Ballance.app"):
+                signing.notarize(self.folder, self.root / "release.dmg", work)
             executed.assert_not_called()
+
+    def test_bundles_are_signed_with_hardened_runtime_after_their_libraries(self):
+        work = self.root / "signing"
+        work.mkdir()
+        signing.write_json(work / "state.json", {"identity": "identity", "team": "ABCDEFGHIJ", "profile": "profile", "keychain": "keychain"})
+        library = self.app / "Contents/Resources/Bin/libSDL3.0.dylib"
+        library.parent.mkdir(parents=True)
+        library.write_bytes(b"\xca\xfe\xba\xbe" + b"fixture")
+        with patch.object(signing, "verify_signatures"), patch.object(signing, "run") as executed:
+            signing.sign_folder(self.folder, work)
+        signed = [call.args[0] for call in executed.call_args_list]
+        self.assertEqual([args[-1] for args in signed], [self.folder / "Ballance Installer.app", library, self.app])
+        self.assertNotIn("runtime", signed[1])
+        self.assertIn("runtime", signed[2])
 
     def test_existing_release_is_updated_and_uploads_are_verified(self):
         dist = self.packages()

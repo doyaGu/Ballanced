@@ -1,7 +1,7 @@
-"""Sign, notarize and verify a macOS release package on a CI runner.
+"""Sign, notarize and verify a macOS release disk image on a CI runner.
 
-The package is the folder the dist target leaves in <build>/package: the disk
-image holds that one folder, which users copy somewhere writable.
+The disk image holds the folder the dist target leaves in <build>/package:
+exactly Ballance.app and Ballance Installer.app.
 """
 
 import argparse
@@ -23,6 +23,7 @@ REQUIRED_SECRETS = (
     "MACOS_CERTIFICATE_P12_BASE64", "MACOS_CERTIFICATE_PASSWORD",
     "APPLE_ID", "APPLE_TEAM_ID", "APPLE_APP_SPECIFIC_PASSWORD",
 )
+APPS = {"Ballance.app": "Player", "Ballance Installer.app": "BallanceInstaller"}
 MACHO_MAGIC = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
@@ -89,65 +90,70 @@ def setup(work):
     print("Imported Developer ID identity and validated notarization credentials")
 
 
-def macho_files(stage):
-    stage = stage.resolve()
+def apps(folder):
+    """Return the two app bundles of the disk image folder."""
+    entries = sorted(entry.name for entry in folder.iterdir())
+    if entries != sorted(APPS):
+        raise RuntimeError(f"Expected only {' and '.join(sorted(APPS))} in {folder}, found: {', '.join(entries)}")
+    return [folder / name for name in sorted(APPS)]
+
+
+def macho_files(app):
+    """Return the Mach-O files of an app bundle, its main executable last."""
+    app = app.resolve()
+    executable = app / "Contents/MacOS" / APPS[app.name]
     result = []
-    for path in sorted(stage.rglob("*")):
+    for path in sorted(app.rglob("*")):
         if path.is_symlink():
-            if not path.resolve().is_relative_to(stage):
-                raise RuntimeError(f"Runtime symlink leaves stage: {path}")
+            if not path.resolve().is_relative_to(app):
+                raise RuntimeError(f"Symlink leaves the app bundle: {path}")
             continue
-        if path.is_file():
+        if path.is_file() and path != executable:
             with path.open("rb") as stream:
                 if stream.read(4) in MACHO_MAGIC:
                     result.append(path)
-    if stage / "Bin/Player" not in result:
-        raise RuntimeError("Stage must contain a Mach-O Bin/Player")
-    return result
+    with executable.open("rb") as stream:
+        if stream.read(4) not in MACHO_MAGIC:
+            raise RuntimeError(f"{app.name} must contain a Mach-O {executable.relative_to(app)}")
+    return [*result, executable]
 
 
-def verify_signatures(stage, team):
-    for binary in macho_files(stage):
-        run(["codesign", "--verify", "--strict", "--all-architectures", binary])
-        details = run(["codesign", "--display", "--verbose=4", binary]).stderr
-        if f"TeamIdentifier={team}" not in details or "Authority=Developer ID Application:" not in details:
-            raise RuntimeError(f"Missing expected Developer ID signature: {binary}")
-        if "Timestamp=" not in details:
-            raise RuntimeError(f"Missing secure timestamp: {binary}")
-        flags = re.search(r"flags=0x([0-9a-fA-F]+)", details)
-        if binary.name == "Player" and (not flags or not int(flags[1], 16) & 0x10000):
-            raise RuntimeError("Player must enable Hardened Runtime")
+def verify_signatures(folder, team):
+    for app in apps(folder):
+        for binary in [*macho_files(app), app]:
+            run(["codesign", "--verify", "--strict", "--all-architectures", binary])
+            details = run(["codesign", "--display", "--verbose=4", binary]).stderr
+            if f"TeamIdentifier={team}" not in details or "Authority=Developer ID Application:" not in details:
+                raise RuntimeError(f"Missing expected Developer ID signature: {binary}")
+            if "Timestamp=" not in details:
+                raise RuntimeError(f"Missing secure timestamp: {binary}")
+            flags = re.search(r"flags=0x([0-9a-fA-F]+)", details)
+            if binary == app and (not flags or not int(flags[1], 16) & 0x10000):
+                raise RuntimeError(f"{app.name} must enable Hardened Runtime")
+        run(["codesign", "--verify", "--deep", "--strict", app])
 
 
-def sign_stage(stage, work):
+def sign_folder(folder, work):
     state = load_state(work)
-    binaries = macho_files(stage)
-    # Sign libraries before the executable, after all install_name_tool edits.
-    for binary in sorted(binaries, key=lambda p: p.name == "Player"):
-        args = ["codesign", "--force", "--timestamp", "--sign", state["identity"],
-                "--keychain", state["keychain"]]
-        if binary.name == "Player":
-            args += ["--options", "runtime"]
-        run([*args, binary])
-    verify_signatures(stage, state["team"])
-    print(f"Verified Developer ID signatures on {len(binaries)} Mach-O files")
+    count = 0
+    for app in apps(folder):
+        # Sign nested code before the bundle, after all install_name_tool edits;
+        # signing the bundle signs its main executable.
+        *libraries, _ = macho_files(app)
+        args = ["codesign", "--force", "--timestamp", "--sign", state["identity"], "--keychain", state["keychain"]]
+        for library in libraries:
+            run([*args, library])
+        run([*args, "--options", "runtime", app])
+        count += len(libraries) + 1
+    verify_signatures(folder, state["team"])
+    print(f"Verified Developer ID signatures on {count} Mach-O files in {len(APPS)} apps")
 
 
-def package_folder(root):
-    """Return the single package folder inside a volume or package directory."""
-    entries = [entry for entry in root.iterdir() if not entry.name.startswith(".")]
-    if len(entries) != 1 or not entries[0].is_dir():
-        raise RuntimeError(f"Expected exactly one package folder in {root}")
-    return entries[0]
-
-
-def notarize(stage, image, work):
+def notarize(folder, image, work):
     state = load_state(work)
-    if package_folder(stage.parent) != stage:
-        raise RuntimeError("The package folder must be the only entry of its parent directory")
-    verify_signatures(stage, state["team"])
+    verify_signatures(folder, state["team"])
     image.parent.mkdir(parents=True, exist_ok=True)
-    run(["hdiutil", "create", "-ov", "-volname", "Ballance", "-srcfolder", stage.parent,
+    run(["hdiutil", "create", "-ov", "-volname", "Ballance", "-srcfolder", folder,
          "-fs", "HFS+", "-format", "UDZO", image])
     run(["codesign", "--force", "--timestamp", "--sign", state["identity"],
          "--keychain", state["keychain"], image])
@@ -186,20 +192,26 @@ def verify_image(image, work):
         mounted.mkdir()
         run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mounted, downloaded])
         try:
-            package = package_folder(mounted)
-            verify_signatures(package, state["team"])
-            copied = temporary / "copied package" / package.name
-            run(["ditto", package, copied])
-            for path in [copied, *copied.rglob("*")]:
+            verify_signatures(mounted, state["team"])
+            # Users drag the apps to Applications; start them from such a copy.
+            applications = temporary / "Applications"
+            for app in apps(mounted):
+                run(["ditto", app, applications / app.name])
+            for path in [applications, *applications.rglob("*")]:
                 if not path.is_symlink():
                     run(["xattr", "-w", "com.apple.quarantine", quarantine, path])
-            startup = run([copied / "Bin/Player", "--config", temporary / "Player.ini",
+            game = applications / "Ballance.app/Contents/MacOS/Player"
+            startup = run([game, "--config", temporary / "Player.ini",
                            "--rasterizer", "release-verification-invalid"], check=False, timeout=30)
             if startup.returncode != 2 or "Invalid rasterizer selection" not in startup.stderr:
-                raise RuntimeError("Quarantined runtime failed startup: " + startup.stdout + startup.stderr)
+                raise RuntimeError("Quarantined Ballance.app failed startup: " + startup.stdout + startup.stderr)
+            installer = applications / "Ballance Installer.app/Contents/MacOS/BallanceInstaller"
+            startup = run([installer, "--check"], check=False, timeout=30)
+            if startup.returncode != 0 or not startup.stdout.startswith("Ballance Installer"):
+                raise RuntimeError("Quarantined Ballance Installer.app failed startup: " + startup.stdout + startup.stderr)
         finally:
             run(["hdiutil", "detach", mounted])
-    print("Stapled DMG passed Gatekeeper assessment and quarantined package startup")
+    print("Stapled DMG passed Gatekeeper assessment and quarantined startup of both apps")
 
 
 def cleanup(work):
@@ -219,7 +231,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("setup", "sign", "notarize", "verify", "cleanup"))
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--stage", type=Path)
+    parser.add_argument("--folder", type=Path, help="the disk image folder holding the two apps")
     parser.add_argument("--image", type=Path)
     args = parser.parse_args()
     work = args.work_dir.resolve()
@@ -228,9 +240,9 @@ def main():
     elif args.operation == "cleanup":
         cleanup(work)
     elif args.operation == "sign":
-        sign_stage(args.stage.resolve(), work)
+        sign_folder(args.folder.resolve(), work)
     elif args.operation == "notarize":
-        notarize(args.stage.resolve(), args.image.resolve(), work)
+        notarize(args.folder.resolve(), args.image.resolve(), work)
     else:
         verify_image(args.image.resolve(), work)
 

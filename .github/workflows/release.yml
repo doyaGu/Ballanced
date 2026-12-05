@@ -213,8 +213,8 @@ jobs:
         package=$(echo "$BUILD_DIR"/package/Ballance-*)
         image="dist/$(basename "$package").dmg"
         test -d "$package" && test -f "$image"
-        python3 .github/scripts/macos_release.py sign --work-dir "$RUNNER_TEMP/ballance-signing" --stage "$package"
-        python3 .github/scripts/macos_release.py notarize --work-dir "$RUNNER_TEMP/ballance-signing" --stage "$package" --image "$image"
+        python3 .github/scripts/macos_release.py sign --work-dir "$RUNNER_TEMP/ballance-signing" --folder "$package"
+        python3 .github/scripts/macos_release.py notarize --work-dir "$RUNNER_TEMP/ballance-signing" --folder "$package" --image "$image"
         python3 .github/scripts/macos_release.py verify --work-dir "$RUNNER_TEMP/ballance-signing" --image "$image"
 
     - name: Upload notarization diagnostics
