@@ -21,13 +21,12 @@ Getting started
    Database.tdb (which holds your scores and settings) keeps a separate copy
    here.
 
-3. Start the game: @PLAYER_COMMAND@
+3. Start the game: @PLAYER_COMMAND_EN@
 @PLATFORM_NOTES_EN@
 The folder should then look like this:
 
     @PACKAGE_NAME@/
-        3D Entities/  BuildingBlocks/  Bin/  Fonts/  Licenses/  Managers/
-        Plugins/  RenderEngines/  Sounds/  Text/  Textures/
+@PACKAGE_LAYOUT@
         base.cmo  Database.tdb  README.txt  LICENSE.txt  VERSION.txt
 
 Do not unpack this package into your original Ballance folder: it would replace
@@ -80,7 +79,7 @@ affiliated with or endorsed by them.
    请复制，不要剪切。这样原版游戏不受影响；Database.tdb 保存成绩和设置，这里
    会有一份独立的副本。
 
-3. 启动游戏：@PLAYER_COMMAND@
+3. 启动游戏：@PLAYER_COMMAND_ZH@
 @PLATFORM_NOTES_ZH@
 不要把本包解压到原版 Ballance 的目录里，否则会覆盖原版的 Bin/Player.exe。
 

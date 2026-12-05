@@ -59,13 +59,15 @@ endforeach ()
 
 # README.txt
 if (PLATFORM MATCHES "^windows-")
-    set(PLAYER_COMMAND "double-click Bin\\Player.exe")
+    set(PLAYER_COMMAND_EN "double-click Bin\\Player.exe")
+    set(PLAYER_COMMAND_ZH "双击 Bin\\Player.exe")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like, for example to your Desktop.")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置，例如桌面。")
     set(PLATFORM_NOTES_EN "")
     set(PLATFORM_NOTES_ZH "")
 elseif (PLATFORM MATCHES "^macos-")
-    set(PLAYER_COMMAND "open Terminal in this folder and run ./Bin/Player")
+    set(PLAYER_COMMAND_EN "open Terminal in this folder and run ./Bin/Player")
+    set(PLAYER_COMMAND_ZH "在本文件夹打开“终端”，运行 ./Bin/Player")
     set(STEP_UNPACK_EN "Open the disk image and drag the ${name} folder to a writable
    place such as your Documents folder. The game cannot run from the disk image.")
     set(STEP_UNPACK_ZH "打开磁盘映像，把 ${name} 文件夹拖到“文稿”等可写的位置。
@@ -81,7 +83,8 @@ elseif (PLATFORM MATCHES "^macos-")
        xattr -dr com.apple.quarantine \"/path/to/${name}\"
 ")
 else ()
-    set(PLAYER_COMMAND "run ./Bin/Player from this folder")
+    set(PLAYER_COMMAND_EN "run ./Bin/Player from this folder")
+    set(PLAYER_COMMAND_ZH "在本文件夹运行 ./Bin/Player")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like:
        tar -xzf ${name}.tar.gz")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置：
@@ -92,6 +95,13 @@ else ()
     set(PLATFORM_NOTES_ZH "
    运行需要桌面环境和 Vulkan 显卡驱动。
 ")
+endif ()
+# Only the modular variant ships the engine module folders.
+if (VARIANT STREQUAL "modular")
+    set(PACKAGE_LAYOUT "        3D Entities/  BuildingBlocks/  Bin/  Fonts/  Licenses/  Managers/
+        Plugins/  RenderEngines/  Sounds/  Text/  Textures/")
+else ()
+    set(PACKAGE_LAYOUT "        3D Entities/  Bin/  Fonts/  Licenses/  Sounds/  Text/  Textures/")
 endif ()
 set(BALLANCE_VERSION "${VERSION}")
 set(PACKAGE_PLATFORM "${PLATFORM}")
