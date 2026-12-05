@@ -167,7 +167,7 @@ function(_verify_macos_sdl_runtime)
                 "Restage the runtime to relocate SDL3 and its consumers.")
     endif ()
 
-    set(_mach_o_files "${STAGE_ROOT}/Bin/Player")
+    set(_mach_o_files "${STAGE_ROOT}/Bin/Player" "${STAGE_ROOT}/Bin/BallanceInstaller")
     foreach (_directory IN ITEMS Bin RenderEngines Managers Plugins BuildingBlocks)
         file(GLOB _libraries LIST_DIRECTORIES FALSE
                 "${STAGE_ROOT}/${_directory}/*.dylib")
@@ -208,6 +208,7 @@ _forbid_path(include)
 _forbid_path(lib)
 
 _require_exe(Bin/Player)
+_require_exe(Bin/BallanceInstaller)
 
 # Engine notices and build manifest ship with every runtime.
 _require_file(Licenses/THIRD_PARTY_NOTICES.txt)

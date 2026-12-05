@@ -5,13 +5,13 @@
 #         -DVARIANT=static|modular -DFORMAT=zip|tar.gz|dmg
 #         -DBALLANCE_COMPONENT_MANIFEST=<build>/RuntimeComponents.cmake
 #         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF]
-#         [-DINSTALLER_EXECUTABLE=<build>/BallanceInstaller] (dmg only)
 #         [-DAPP_BUNDLE_IDENTIFIER=<id>] [-DAPP_VERSION=<x.y.z.w>]
 #         [-DAPP_MIN_MACOS_VERSION=13.0] [-DICON_SOURCE=<icon>]
 #         [-DSIGN_IDENTITY=-|NONE|<identity>] -P PackageRelease.cmake
 #
 # A zip or tar.gz package is one folder, Ballance-<version>-<platform>-<variant>,
-# holding the runtime, README.txt, LICENSE.txt and VERSION.txt.
+# holding the runtime, README.txt, LICENSE.txt and VERSION.txt. Players run
+# Bin/BallanceInstaller to copy the original game's data next to Bin.
 #
 # A dmg holds exactly Ballance.app and Ballance Installer.app. The game app
 # carries the runtime, LICENSE.txt and VERSION.txt; the installer copies the
@@ -46,13 +46,8 @@ endif ()
 if (NOT DEFINED CHECK_SDL3_RUNTIME)
     set(CHECK_SDL3_RUNTIME ON)
 endif ()
-if (FORMAT STREQUAL "dmg")
-    if (NOT DEFINED INSTALLER_EXECUTABLE OR NOT EXISTS "${INSTALLER_EXECUTABLE}")
-        message(FATAL_ERROR "A dmg needs INSTALLER_EXECUTABLE, the built BallanceInstaller")
-    endif ()
-    if (NOT DEFINED SIGN_IDENTITY)
-        set(SIGN_IDENTITY "-")
-    endif ()
+if (FORMAT STREQUAL "dmg" AND NOT DEFINED SIGN_IDENTITY)
+    set(SIGN_IDENTITY "-")
 endif ()
 foreach (path_var IN ITEMS STAGE_ROOT WORK_DIR DIST_DIR SOURCE_DIR)
     get_filename_component(${path_var} "${${path_var}}" ABSOLUTE)
@@ -87,6 +82,8 @@ if (FORMAT STREQUAL "dmg")
 elseif (PLATFORM MATCHES "^windows-")
     set(PLAYER_COMMAND_EN "double-click Bin\\Player.exe")
     set(PLAYER_COMMAND_ZH "双击 Bin\\Player.exe")
+    set(INSTALLER_COMMAND_EN "double-click Bin\\BallanceInstaller.exe")
+    set(INSTALLER_COMMAND_ZH "双击 Bin\\BallanceInstaller.exe")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like, for example to your Desktop.")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置，例如桌面。")
     set(PLATFORM_NOTES_EN "")
@@ -94,15 +91,21 @@ elseif (PLATFORM MATCHES "^windows-")
 else ()
     set(PLAYER_COMMAND_EN "run ./Bin/Player from this folder")
     set(PLAYER_COMMAND_ZH "在本文件夹运行 ./Bin/Player")
+    set(INSTALLER_COMMAND_EN "run ./Bin/BallanceInstaller from this folder")
+    set(INSTALLER_COMMAND_ZH "在本文件夹运行 ./Bin/BallanceInstaller")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like:
        tar -xzf ${name}.tar.gz")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置：
        tar -xzf ${name}.tar.gz")
     set(PLATFORM_NOTES_EN "
-   The player needs a desktop with Vulkan graphics drivers.
+   The player needs a desktop with Vulkan graphics drivers. If the installer
+   cannot open a folder dialog, give it the folder instead:
+       ./Bin/BallanceInstaller /path/to/Ballance
 ")
     set(PLATFORM_NOTES_ZH "
-   运行需要桌面环境和 Vulkan 显卡驱动。
+   运行需要桌面环境和 Vulkan 显卡驱动。如果安装程序打不开选择文件夹的窗口，
+   可以直接把文件夹作为参数传给它：
+       ./Bin/BallanceInstaller /path/to/Ballance
 ")
 endif ()
 # Only the modular variant ships the engine module folders.
@@ -217,14 +220,15 @@ if (FORMAT STREQUAL "dmg")
         set(installer_id_arg "-DAPP_BUNDLE_IDENTIFIER=${APP_BUNDLE_IDENTIFIER}.installer")
     endif ()
     file(MAKE_DIRECTORY "${volume}")
-    execute_process(COMMAND "${CMAKE_COMMAND}" "-DSTAGE_ROOT=${package}"
-            "-DAPP_OUTPUT=${volume}/Ballance.app" ${app_args} ${game_id_arg}
-            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
-            COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND "${CMAKE_COMMAND}" "-DINSTALLER_EXECUTABLE=${INSTALLER_EXECUTABLE}"
+    # The installer becomes an app of its own; Ballance.app leaves it out.
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DINSTALLER_EXECUTABLE=${package}/Bin/BallanceInstaller"
             "-DSDL3_LIBRARY=${package}/Bin/libSDL3.0.dylib"
             "-DAPP_OUTPUT=${volume}/Ballance Installer.app" ${app_args} ${installer_id_arg}
             -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSInstaller.cmake"
+            COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DSTAGE_ROOT=${package}"
+            "-DAPP_OUTPUT=${volume}/Ballance.app" ${app_args} ${game_id_arg}
+            -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSAppBundle.cmake"
             COMMAND_ERROR_IS_FATAL ANY)
     file(REMOVE_RECURSE "${package}")
     execute_process(COMMAND "${hdiutil}" create -ov -volname Ballance -srcfolder "${volume}"

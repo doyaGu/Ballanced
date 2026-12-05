@@ -208,11 +208,8 @@ if (APPLE)
     if (BALLANCE_APP_ICON)
         list(APPEND _ballance_app_icon_arg "-DICON_SOURCE:FILEPATH=${BALLANCE_APP_ICON}")
     endif ()
-endif ()
-if (APPLE AND TARGET BallanceInstaller)
-    # The disk image holds Ballance.app and Ballance Installer.app.
+    # Settings of the disk image's two apps.
     list(APPEND _ballance_package_app_args
-            "-DINSTALLER_EXECUTABLE:FILEPATH=$<TARGET_FILE:BallanceInstaller>"
             "-DAPP_BUNDLE_IDENTIFIER:STRING=${BALLANCE_APP_BUNDLE_IDENTIFIER}"
             "-DAPP_VERSION:STRING=${BALLANCE_RUNTIME_VERSION}"
             "-DAPP_MIN_MACOS_VERSION:STRING=${_ballance_app_min_macos}"
@@ -241,9 +238,6 @@ add_custom_target(dist
 add_dependencies(dist stage)
 
 if (APPLE)
-    if (TARGET BallanceInstaller)
-        add_dependencies(dist BallanceInstaller)
-    endif ()
     add_custom_target(macos_app
             COMMAND "${CMAKE_COMMAND}"
                     "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"

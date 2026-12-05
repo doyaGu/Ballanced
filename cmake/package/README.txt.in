@@ -12,14 +12,16 @@ Getting started
 
 1. @STEP_UNPACK_EN@
 
-2. From your original Ballance installation, copy these six items into this
-   folder, next to the "Bin" folder:
+2. Install the game data: @INSTALLER_COMMAND_EN@
+   and choose the folder of your original Ballance installation, the one that
+   contains base.cmo. It copies these six items into this folder, next to the
+   "Bin" folder:
 
        3D Entities/   Sounds/   Text/   Textures/   base.cmo   Database.tdb
 
-   Copy them; do not move them. Your original game stays untouched, and
-   Database.tdb (which holds your scores and settings) keeps a separate copy
-   here.
+   Your original game stays untouched, and Database.tdb (which holds your
+   scores and settings) keeps a separate copy here. You can also copy the six
+   items yourself.
 
 3. Start the game: @PLAYER_COMMAND_EN@
 @PLATFORM_NOTES_EN@
@@ -71,13 +73,14 @@ affiliated with or endorsed by them.
 
 1. @STEP_UNPACK_ZH@
 
-2. 从原版 Ballance 的安装目录中，把下面六项复制到本文件夹里，和 "Bin" 文件夹
-   放在同一层：
+2. 安装游戏数据：@INSTALLER_COMMAND_ZH@，
+   选择原版 Ballance 的安装文件夹（包含 base.cmo 的那个）。它会把下面六项复制
+   到本文件夹里，和 "Bin" 文件夹放在同一层：
 
        3D Entities/   Sounds/   Text/   Textures/   base.cmo   Database.tdb
 
-   请复制，不要剪切。这样原版游戏不受影响；Database.tdb 保存成绩和设置，这里
-   会有一份独立的副本。
+   原版游戏不受影响；Database.tdb 保存成绩和设置，这里会有一份独立的副本。
+   也可以自己手动复制这六项。
 
 3. 启动游戏：@PLAYER_COMMAND_ZH@
 @PLATFORM_NOTES_ZH@

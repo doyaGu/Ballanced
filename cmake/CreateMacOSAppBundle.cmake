@@ -192,6 +192,9 @@ file(CHMOD "${_bundle_player}"
                     GROUP_READ GROUP_EXECUTE
                     WORLD_READ WORLD_EXECUTE)
 
+# Ballance Installer ships as an app of its own next to the game app.
+file(REMOVE "${_resources_dir}/Bin/BallanceInstaller")
+
 # Move Player.ini alongside Contents/Resources/ where SDL_GetBasePath() resolves it.
 if (EXISTS "${_resources_dir}/Bin/Player.ini")
     if (NOT EXISTS "${_resources_dir}/Player.ini")

@@ -87,8 +87,8 @@ def release_notes(packages, repo, tag, macos_notarized):
         "## Which file do I download?",
         "",
         "This release does not contain the original game's data: you need your own copy of Ballance. "
-        "On Windows and Linux, the package's README.txt explains how to copy the original data next to its "
-        "`Bin` folder. On macOS, open Ballance Installer from the disk image and choose your Ballance folder.",
+        "Ballance Installer copies the data from your Ballance folder: it is in the package's `Bin` folder "
+        "on Windows and Linux, and next to Ballance in the macOS disk image.",
         "",
         "| System | **static** (to play) | modular (for mods) |",
         "| --- | --- | --- |",

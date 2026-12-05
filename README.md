@@ -24,8 +24,10 @@ You need a legal copy of the original Ballance game.
 On Windows and Linux:
 
 1. Unpack the package anywhere outside the original game folder.
-2. Copy `3D Entities/`, `Sounds/`, `Text/`, `Textures/`, `base.cmo` and
-   `Database.tdb` from the original game into that folder, next to `Bin/`.
+2. Run `Bin\BallanceInstaller.exe` on Windows or `Bin/BallanceInstaller` on
+   Linux and choose the original game folder. It copies `3D Entities/`,
+   `Sounds/`, `Text/`, `Textures/`, `base.cmo` and `Database.tdb` into the
+   package, next to `Bin/`.
 3. Run `Bin\Player.exe` on Windows or `Bin/Player` on Linux.
 
 The package's `README.txt` has the same steps, in English and Chinese. Windows

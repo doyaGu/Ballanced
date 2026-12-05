@@ -98,6 +98,7 @@ _require_bundle_file("Contents/Resources/Ballance.icns")
 _require_bundle_file("Contents/Resources/Player.ini")
 _forbid_bundle_path("Contents/Resources/Bin/Player")
 _forbid_bundle_path("Contents/Resources/Bin/Player.ini")
+_forbid_bundle_path("Contents/Resources/Bin/BallanceInstaller")
 _forbid_bundle_path("Contents/Resources/include")
 _forbid_bundle_path("Contents/Resources/lib")
 

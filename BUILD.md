@@ -115,7 +115,8 @@ macOS and `.tar.gz` on Linux. `<variant>` is `modular` for the `runtime` presets
 and `static` for the `static` presets. A `.zip` or `.tar.gz` unpacks into one
 folder of the same name that holds the runtime, `README.txt` (installation steps
 for players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
-revisions). A `.dmg` holds only `Ballance.app`, which carries the runtime,
+revisions); `Bin/BallanceInstaller` copies the player's original game data next
+to `Bin`. A `.dmg` holds only `Ballance.app`, which carries the runtime,
 `LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
 player's original game data to `~/Library/Application Support/Ballance/Game`.
 Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is

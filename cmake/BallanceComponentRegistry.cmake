@@ -42,4 +42,4 @@ foreach (_group IN ITEMS
         BUILDING_BLOCK_OPTIONAL_OUTPUTS MODULE_RUNTIME_TARGETS)
     set(BALLANCE_${_group} "${NEMO_${_group}}")
 endforeach ()
-set(BALLANCE_RUNTIME_TARGETS ${NEMO_RUNTIME_TARGETS} Player)
+set(BALLANCE_RUNTIME_TARGETS ${NEMO_RUNTIME_TARGETS} Player BallanceInstaller)
