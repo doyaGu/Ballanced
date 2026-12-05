@@ -109,31 +109,34 @@ Build the release package for the configured platform and linkage:
 cmake --build --preset windows-x86-runtime-package
 ```
 
-The `dist` target stages the runtime, then writes
-`dist/Ballance-<version>-<platform>-<variant>` as `.zip` on Windows, `.dmg` on
-macOS and `.tar.gz` on Linux. `<variant>` is `modular` for the `runtime` presets
-and `static` for the `static` presets. A `.zip` or `.tar.gz` unpacks into one
-folder of the same name that holds the runtime, `README.txt` (installation steps
-for players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
-revisions); `Bin/BallanceInstaller` copies the player's original game data next
-to `Bin`. A static Windows package also yields
-`dist/Ballance-<version>-<platform>-setup.exe` when NSIS (`makensis`) is
-installed: a per-user setup with a Start menu shortcut and an uninstaller that
-copies the game data with `BallanceInstaller`. Configure with
-`-DBALLANCE_REQUIRE_SETUP=ON` to fail instead of skipping it without NSIS, as
-releases do. A static Linux package also yields
-`dist/Ballance-<version>-<platform>-setup.run`, a self-extracting shell script
-that installs the package for the current user into `~/.local/share/Ballance`,
-adds an application menu entry and an `uninstall.sh`, and copies the game data
-with `BallanceInstaller`; it needs nothing beyond CMake to build. A `.dmg`
-holds only `Ballance.app`, which carries the runtime,
-`LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
-player's original game data to `~/Library/Application Support/Ballance/Game`.
-A static disk image also yields `dist/Ballance-<version>-<platform>-setup.pkg`,
-a macOS Installer package that puts both apps into `/Applications` and then
-opens Ballance Installer. Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is
-verified before and after archiving. Set `BALLANCE_DIST_DIR` to write
-elsewhere and `BALLANCE_PACKAGE_PLATFORM` to override the platform label.
+The `dist` target stages the runtime, then writes the release packages of its
+platform and variant into `dist/`. `<variant>` is `modular` for the `runtime`
+presets and `static` for the `static` presets.
+
+- `Ballance-<version>-<platform>-<variant>.zip` on Windows and `.tar.gz` on Linux
+  unpack into one folder of the same name that holds the runtime, `README.txt`
+  (installation steps for players), `LICENSE.txt` and `VERSION.txt` (the
+  Ballance, Player and engine revisions). `Bin/BallanceInstaller` copies the
+  player's original game data next to `Bin`.
+- `Ballance-<version>-<platform>-<variant>.dmg` on macOS holds only
+  `Ballance.app`, which carries the runtime, `LICENSE.txt` and `VERSION.txt`,
+  and `Ballance Installer.app`, which copies the player's original game data to
+  `~/Library/Application Support/Ballance/Game`.
+- The static variant also yields `Ballance-<version>-<platform>-setup`, which
+  installs the static package and copies the game data with Ballance Installer:
+  - `.exe` on Windows, a per-user NSIS setup with a Start menu shortcut and an
+    uninstaller. Without NSIS (`makensis`) it is skipped, unless
+    `-DBALLANCE_REQUIRE_SETUP=ON` is configured, as releases do.
+  - `.pkg` on macOS, a macOS Installer package that puts both apps into
+    `/Applications` (`cmake/CreateMacOSSetup.cmake`).
+  - `.run` on Linux, a self-extracting shell script that installs for the
+    current user into `~/.local/share/Ballance`, with an application menu entry
+    and an `uninstall.sh`.
+
+Game assets from `BALLANCE_ASSETS_ROOT` are left out of every package, and the
+zip, tar.gz and dmg packages are verified before and after archiving. Set
+`BALLANCE_DIST_DIR` to write elsewhere and `BALLANCE_PACKAGE_PLATFORM` to
+override the platform label.
 
 CI builds the same target. Pushing a `v<version>` tag that matches the project
 version runs `.github/workflows/release.yml`, which builds all twenty-one packages
@@ -157,10 +160,10 @@ Create a **Developer ID Application** certificate using an Apple Developer Progr
 account with permission to create Developer ID certificates. Install the downloaded
 certificate on the Mac that generated its certificate signing request. In Keychain
 Access, export the identity from **My Certificates**, including its private key,
-as a password-protected `.p12` file. The same identity signs all four macOS packages.
-No provisioning profile is needed. To sign the setup packages as well, create a
-**Developer ID Installer** certificate the same way and export it as a second
-`.p12`.
+as a password-protected `.p12` file. The same identity signs the apps of every
+macOS disk image and setup. No provisioning profile is needed. To sign the setup
+packages as well, create a **Developer ID Installer** certificate the same way
+and export it as a second `.p12`.
 
 Configure these repository Actions Secrets at
 <https://github.com/doyaGu/Ballanced/settings/secrets/actions>:

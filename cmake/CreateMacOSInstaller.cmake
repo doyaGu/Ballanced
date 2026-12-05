@@ -1,5 +1,6 @@
 # Creates Ballance Installer.app, which imports the original game's data into
-# the user's Ballance folder. It ships next to Ballance.app in the disk image.
+# the user's Ballance folder. It ships next to Ballance.app in the disk image
+# and the setup package.
 #
 #   cmake -DINSTALLER_EXECUTABLE=<build>/BallanceInstaller
 #         -DSDL3_LIBRARY=<stage>/Bin/libSDL3.0.dylib

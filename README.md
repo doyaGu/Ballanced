@@ -12,28 +12,36 @@ Download the latest release:
 
 **https://github.com/doyaGu/Ballanced/releases**
 
-Each platform has two packages, `Ballance-<version>-<platform>-static` and
-`-modular`. Choose **static** to play; choose **modular** to use mods that add
-or replace engine modules. The release page has a table of which file to
-download.
+Each platform has a setup and two packages, `Ballance-<version>-<platform>-static`
+and `-modular`. To play, take the setup, or the **static** package for a copy
+that you unpack yourself; choose **modular** to use mods that add or replace
+engine modules. The release page has a table of which file to download.
 
 ### Installation
 
-You need a legal copy of the original Ballance game.
+You need a legal copy of the original Ballance game. Each setup installs
+Ballance, asks for the original game folder and copies its game data; the
+original stays untouched.
 
-On Windows, run `Ballance-<version>-windows-<arch>-setup.exe`. It installs
-Ballance for your user account without administrator rights, asks for the
-original game folder and copies the game data. Ballance then appears in the
-Start menu, and in Settings > Apps, where it can be uninstalled.
+- **Windows**: run `Ballance-<version>-windows-<arch>-setup.exe`. It installs
+  Ballance for your user account without administrator rights. Ballance then
+  appears in the Start menu, and in Settings > Apps, where it can be
+  uninstalled.
+- **macOS**: open `Ballance-<version>-macos-<arch>-setup.pkg`. It puts Ballance
+  and Ballance Installer into Applications and copies the game data to
+  `~/Library/Application Support/Ballance/Game`. To remove Ballance, move both
+  apps to the Trash; the game data, scores and settings stay in
+  `~/Library/Application Support/Ballance`.
+- **Linux**: run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal.
+  It installs Ballance for your user account into `~/.local/share/Ballance`
+  without root and adds it to the application menu; pass `--game-data <folder>`
+  to skip the dialog, or see `--help`. Run it again to update;
+  `~/.local/share/Ballance/uninstall.sh` removes Ballance and keeps the game
+  data, scores and settings unless you agree to remove them too.
 
-On Linux, run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal. It
-installs Ballance for your user account into `~/.local/share/Ballance` without
-root, adds it to the application menu and asks for the original game folder;
-pass `--game-data <folder>` to skip the dialog, or see `--help`. Run it again to
-update; `~/.local/share/Ballance/uninstall.sh` removes Ballance and keeps the
-game data, scores and settings unless you agree to remove them too.
+#### Without the setup
 
-With a portable zip on Windows, or a `.tar.gz` package on Linux:
+With a zip on Windows or a `.tar.gz` package on Linux:
 
 1. Unpack the package anywhere outside the original game folder.
 2. Run `Bin\BallanceInstaller.exe` on Windows or `Bin/BallanceInstaller` on
@@ -46,14 +54,7 @@ The package's `README.txt` has the same steps, in English and Chinese. Windows
 does not require compatibility mode or registry edits. Do not unpack a package
 into the original game folder: it would replace the original `Bin/Player.exe`.
 
-On macOS, open `Ballance-<version>-macos-<arch>-setup.pkg`. The macOS
-Installer puts Ballance and Ballance Installer into Applications, then opens
-Ballance Installer, which asks for the original game folder and copies the game
-data to `~/Library/Application Support/Ballance/Game`. To remove Ballance, move
-both apps to the Trash; the game data, scores and settings stay in
-`~/Library/Application Support/Ballance`.
-
-With the macOS disk image instead:
+With a macOS disk image:
 
 1. Open the `.dmg` and drag Ballance and Ballance Installer to Applications.
 2. Open Ballance Installer and choose the original game folder. It copies the

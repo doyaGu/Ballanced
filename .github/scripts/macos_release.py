@@ -1,4 +1,4 @@
-"""Sign, notarize and verify a macOS release disk image on a CI runner.
+"""Sign, notarize and verify the macOS release packages on a CI runner.
 
 The disk image holds the folder the dist target leaves in <build>/package:
 exactly Ballance.app and Ballance Installer.app. The static release also has a

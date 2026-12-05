@@ -17,15 +17,15 @@
 # carries the runtime, LICENSE.txt and VERSION.txt; the installer copies the
 # player's original game data to ~/Library/Application Support/Ballance/Game.
 # WORK_DIR/<name> keeps the volume's folder, which release signing works on
-# before it rebuilds the disk image.
+# before it rebuilds the disk image and the setup.
 #
-# A static Windows package also yields Ballance-<version>-<platform>-setup.exe,
-# which NSIS builds from the package folder: a per-user setup that copies the
-# original game's data. Without NSIS it is skipped, unless REQUIRE_SETUP is ON.
-# A static Linux package likewise yields Ballance-<version>-<platform>-setup.run,
-# a self-extracting shell script that installs into ~/.local/share/Ballance.
-# A static macOS disk image comes with Ballance-<version>-<platform>-setup.pkg,
-# which installs both apps into /Applications (see CreateMacOSSetup.cmake).
+# The static variant also yields Ballance-<version>-<platform>-setup, which
+# installs the package and copies the original game's data:
+#   .exe  Windows: a per-user setup that NSIS builds from the package folder;
+#         without NSIS it is skipped, unless REQUIRE_SETUP is ON.
+#   .pkg  macOS: installs both apps into /Applications (CreateMacOSSetup.cmake).
+#   .run  Linux: a self-extracting shell script that installs for the current
+#         user into ~/.local/share/Ballance.
 #
 # Game assets that a local build staged are left out of every package.
 cmake_minimum_required(VERSION 3.25)
