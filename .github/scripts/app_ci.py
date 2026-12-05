@@ -13,7 +13,7 @@ from engine_ci import classify as engine_changes, job_matrix
 from run_cmake_checks import selected_checks
 
 CHECKS = {'ApplicationNumericalIsolation', 'PlayerSdlShortcutsTest',
-          'ComponentRegistrySelection', 'StageInstallScheduling', 'CMakeRegeneration'}
+          'ComponentRegistrySelection', 'StageInstallScheduling', 'CMakeRegeneration', 'AssetStaging'}
 
 
 def classify(paths):
@@ -55,6 +55,8 @@ def classify(paths):
             checks.add('StageInstallScheduling')
         elif path == 'cmake/TestBuildRegeneration.cmake':
             checks.add('CMakeRegeneration')
+        elif path == 'cmake/TestAssetStaging.cmake':
+            checks.add('AssetStaging')
         elif (path.endswith(('.cmake', 'CMakeLists.txt')) or path.startswith('cmake/package/')
               or path in {'CMakePresets.json', '.gitmodules'}):
             application_build = True
@@ -63,6 +65,8 @@ def classify(paths):
             checks.add('ComponentRegistrySelection')
             if path == 'cmake/BallanceStage.cmake':
                 checks.add('StageInstallScheduling')
+            if path in {'cmake/BallanceOptions.cmake', 'cmake/BallanceStage.cmake'}:
+                checks.add('AssetStaging')
     if engine['build']:
         modules.add('assembly')
         layout |= engine['layout']

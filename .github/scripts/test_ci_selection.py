@@ -36,6 +36,13 @@ class ApplicationSelectionTest(unittest.TestCase):
         self.assertEqual(result['scripts'], ['release'])
         self.assertEqual(result['modules'], [])
 
+    def test_asset_staging_check_runs_for_both_producers_and_its_fixture(self):
+        for path in ('cmake/BallanceOptions.cmake', 'cmake/BallanceStage.cmake',
+                     'cmake/TestAssetStaging.cmake'):
+            with self.subTest(path=path):
+                self.assertIn('AssetStaging', classify([path])['checks'])
+        self.assertFalse(classify(['cmake/TestAssetStaging.cmake'])['build'])
+
 
 if __name__ == '__main__':
     unittest.main()

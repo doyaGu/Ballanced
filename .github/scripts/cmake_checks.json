@@ -1,4 +1,5 @@
 {
+  "AssetStaging": {"script": "cmake/TestAssetStaging.cmake"},
   "ComponentRegistrySelection": {"script": "cmake/TestComponentRegistrySelection.cmake"},
   "StageInstallScheduling": {"script": "cmake/TestStageInstallScheduling.cmake"},
   "ApplicationNumericalIsolation": {

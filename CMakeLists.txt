@@ -18,6 +18,14 @@ include(BallanceVersion)
 include(CTest)
 
 if (BUILD_TESTING)
+    add_test(NAME AssetStaging
+            COMMAND "${CMAKE_COMMAND}"
+            "-DTEST_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DTEST_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+            "-DTEST_GENERATOR=${CMAKE_GENERATOR}"
+            "-DTEST_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+            "-DTEST_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestAssetStaging.cmake")
     add_test(NAME ApplicationNumericalIsolation
             COMMAND "${CMAKE_COMMAND}"
             "-DTEST_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
