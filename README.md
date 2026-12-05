@@ -21,7 +21,12 @@ download.
 
 You need a legal copy of the original Ballance game.
 
-On Windows and Linux:
+On Windows, run `Ballance-<version>-windows-<arch>-setup.exe`. It installs
+Ballance for your user account without administrator rights, asks for the
+original game folder and copies the game data. Ballance then appears in the
+Start menu, and in Settings > Apps, where it can be uninstalled.
+
+With a portable zip on Windows, or on Linux:
 
 1. Unpack the package anywhere outside the original game folder.
 2. Run `Bin\BallanceInstaller.exe` on Windows or `Bin/BallanceInstaller` on

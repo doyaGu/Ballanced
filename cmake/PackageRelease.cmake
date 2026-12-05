@@ -4,7 +4,7 @@
 #         -DSOURCE_DIR=<source> -DVERSION=<x.y.z> -DPLATFORM=<os-arch>
 #         -DVARIANT=static|modular -DFORMAT=zip|tar.gz|dmg
 #         -DBALLANCE_COMPONENT_MANIFEST=<build>/RuntimeComponents.cmake
-#         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF]
+#         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF] [-DREQUIRE_SETUP=ON]
 #         [-DAPP_BUNDLE_IDENTIFIER=<id>] [-DAPP_VERSION=<x.y.z.w>]
 #         [-DAPP_MIN_MACOS_VERSION=13.0] [-DICON_SOURCE=<icon>]
 #         [-DSIGN_IDENTITY=-|NONE|<identity>] -P PackageRelease.cmake
@@ -18,6 +18,10 @@
 # player's original game data to ~/Library/Application Support/Ballance/Game.
 # WORK_DIR/<name> keeps the volume's folder, which release signing works on
 # before it rebuilds the disk image.
+#
+# A static Windows package also yields Ballance-<version>-<platform>-setup.exe,
+# which NSIS builds from the package folder: a per-user setup that copies the
+# original game's data. Without NSIS it is skipped, unless REQUIRE_SETUP is ON.
 #
 # Game assets that a local build staged are left out of every package.
 cmake_minimum_required(VERSION 3.25)
@@ -258,3 +262,34 @@ else ()
     endif ()
 endif ()
 message(STATUS "[Package] Wrote ${archive}")
+
+if (PLATFORM MATCHES "^windows-(.+)$" AND VARIANT STREQUAL "static")
+    set(setup_arch "${CMAKE_MATCH_1}")
+    set(setup "${DIST_DIR}/Ballance-${VERSION}-${PLATFORM}-setup.exe")
+    set(program_files_x86 "ProgramFiles(x86)")
+    find_program(makensis makensis
+            PATHS "$ENV{${program_files_x86}}/NSIS" "$ENV{ProgramFiles}/NSIS" NO_CACHE)
+    if (NOT makensis)
+        if (REQUIRE_SETUP)
+            message(FATAL_ERROR "NSIS (makensis) is required to build ${setup}")
+        endif ()
+        message(WARNING "[Package] NSIS (makensis) not found: skipping ${setup}")
+        return()
+    endif ()
+    file(REMOVE "${setup}")
+    # makensis outside Windows aborts without a UTF-8 locale.
+    set(nsis_env)
+    if (NOT CMAKE_HOST_WIN32)
+        set(nsis_env "${CMAKE_COMMAND}" -E env LC_ALL=C.UTF-8)
+    endif ()
+    execute_process(COMMAND ${nsis_env} "${makensis}" -V2 -INPUTCHARSET UTF8
+            "-DVERSION=${VERSION}" "-DARCH=${setup_arch}" "-DPACKAGE_DIR=${package}"
+            "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
+            "-DHOMEPAGE=${HOMEPAGE}"
+            "${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.nsi"
+            RESULT_VARIABLE result)
+    if (NOT result EQUAL 0 OR NOT EXISTS "${setup}")
+        message(FATAL_ERROR "NSIS failed to build ${setup}")
+    endif ()
+    message(STATUS "[Package] Wrote ${setup}")
+endif ()

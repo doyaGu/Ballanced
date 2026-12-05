@@ -27,6 +27,11 @@ ballance_set_cache_default(BALLANCE_BUILD_STATIC OFF BOOL
 ballance_set_cache_default(BALLANCE_TARGET_ARCH "" STRING
         "Optional target architecture label used by platform presets")
 
+if (WIN32)
+    ballance_set_cache_default(BALLANCE_REQUIRE_SETUP OFF BOOL
+            "Fail the static dist target when NSIS cannot build the Windows setup")
+endif ()
+
 if (APPLE)
     ballance_set_cache_default(BALLANCE_APP_NAME "Ballance" STRING
             "macOS application bundle name (without .app suffix)")

@@ -28,10 +28,10 @@ class ReleaseTest(unittest.TestCase):
     def packages(self, version="1.2.3"):
         dist = self.root / "dist"
         dist.mkdir(exist_ok=True)
-        for platform, (_, _, extension) in publishing.PLATFORMS.items():
-            for variant in publishing.VARIANTS:
-                path = dist / f"Ballance-{version}-{platform}-{variant}.{extension}"
-                path.write_bytes(f"{platform}-{variant}".encode())
+        for platform, variant in publishing.expected_packages():
+            extension = "exe" if variant == publishing.SETUP else publishing.PLATFORMS[platform][2]
+            path = dist / f"Ballance-{version}-{platform}-{variant}.{extension}"
+            path.write_bytes(f"{platform}-{variant}".encode())
         return dist
 
     def test_missing_secrets_report_names_without_values(self):
@@ -74,13 +74,24 @@ class ReleaseTest(unittest.TestCase):
 
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 14)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 17)
         (dist / "Ballance-1.2.3-linux-arm64-modular.tar.gz").unlink()
         with self.assertRaisesRegex(RuntimeError, "linux-arm64-modular"):
             publishing.package_files(dist, "1.2.3")
 
+    def test_windows_needs_a_setup_and_only_windows_has_one(self):
+        dist = self.packages()
+        (dist / "Ballance-1.2.3-windows-arm64-setup.exe").unlink()
+        with self.assertRaisesRegex(RuntimeError, "windows-arm64-setup"):
+            publishing.package_files(dist, "1.2.3")
+        dist = self.packages()
+        (dist / "Ballance-1.2.3-linux-x64-setup.exe").write_text("x")
+        with self.assertRaisesRegex(RuntimeError, "Unexpected file"):
+            publishing.package_files(dist, "1.2.3")
+
     def test_unexpected_or_mismatched_files_are_rejected(self):
         for name in ("Ballance-1.2.3-windows-x64-static.tar.gz", "Ballance-9.9.9-windows-x64-static.zip",
+                     "Ballance-1.2.3-windows-x64-setup.zip",
                      "ballance-sdl-windows-x64-runtime.zip", "notes.json"):
             with self.subTest(name=name):
                 dist = self.packages()
@@ -93,10 +104,10 @@ class ReleaseTest(unittest.TestCase):
         dist = self.packages()
         packages = publishing.package_files(dist, "1.2.3")
         checksums = publishing.write_checksums(packages, dist).read_text().splitlines()
-        self.assertEqual(len(checksums), 14)
+        self.assertEqual(len(checksums), 17)
         path = packages[("macos-arm64", "static")]
         self.assertIn(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}", checksums)
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 14)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 17)
         notes = publishing.release_notes(packages, "owner/repo", "v1.2.3", macos_notarized=False)
         for package in packages.values():
             self.assertIn(f"https://github.com/owner/repo/releases/download/v1.2.3/{package.name}", notes)

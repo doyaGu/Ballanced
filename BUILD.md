@@ -116,7 +116,12 @@ and `static` for the `static` presets. A `.zip` or `.tar.gz` unpacks into one
 folder of the same name that holds the runtime, `README.txt` (installation steps
 for players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
 revisions); `Bin/BallanceInstaller` copies the player's original game data next
-to `Bin`. A `.dmg` holds only `Ballance.app`, which carries the runtime,
+to `Bin`. A static Windows package also yields
+`dist/Ballance-<version>-<platform>-setup.exe` when NSIS (`makensis`) is
+installed: a per-user setup with a Start menu shortcut and an uninstaller that
+copies the game data with `BallanceInstaller`. Configure with
+`-DBALLANCE_REQUIRE_SETUP=ON` to fail instead of skipping it without NSIS, as
+releases do. A `.dmg` holds only `Ballance.app`, which carries the runtime,
 `LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
 player's original game data to `~/Library/Application Support/Ballance/Game`.
 Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is

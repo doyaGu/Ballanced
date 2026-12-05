@@ -1,6 +1,7 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
-Every platform must provide both variants. The release gets SHA256SUMS.txt and
+Every platform must provide both variants, and Windows also a setup program
+built from the static variant. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
 
@@ -25,6 +26,14 @@ PLATFORMS = {
     "linux-arm64": ("Linux", "Arm64", "tar.gz"),
 }
 VARIANTS = ("static", "modular")
+SETUP = "setup"
+
+
+def expected_packages():
+    for platform in PLATFORMS:
+        yield from ((platform, variant) for variant in VARIANTS)
+        if platform.startswith("windows-"):
+            yield platform, SETUP
 CHECKSUMS = "SHA256SUMS.txt"
 
 
@@ -45,20 +54,20 @@ def sha256(path):
 
 def package_files(directory, version):
     """Return {(platform, variant): path}, requiring exactly the full matrix."""
-    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular)\.(zip|tar\.gz|dmg)")
+    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe)")
+    expected = set(expected_packages())
     found = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
         if path.name == CHECKSUMS:
             continue
         match = pattern.fullmatch(path.name)
-        if not match or match[1] not in PLATFORMS or PLATFORMS[match[1]][2] != match[3]:
+        key = match and (match[1], match[2])
+        if key not in expected or match[3] != ("exe" if key[1] == SETUP else PLATFORMS[key[0]][2]):
             raise RuntimeError(f"Unexpected file in release directory: {path.name}")
-        key = (match[1], match[2])
         if key in found:
             raise RuntimeError(f"Duplicate release package: {path.name}")
         found[key] = path
-    missing = [f"{platform}-{variant}" for platform in PLATFORMS for variant in VARIANTS
-               if (platform, variant) not in found]
+    missing = [f"{platform}-{variant}" for platform, variant in expected_packages() if (platform, variant) not in found]
     if missing:
         raise RuntimeError("Missing release packages: " + ", ".join(missing))
     return found
@@ -77,7 +86,10 @@ def release_notes(packages, repo, tag, macos_notarized):
 
     rows = []
     for platform, (system, label, _) in PLATFORMS.items():
-        rows.append(f"| {system} {label} | {link(packages[(platform, 'static')])} | {link(packages[(platform, 'modular')])} |")
+        static = link(packages[(platform, "static")])
+        if (platform, SETUP) in packages:
+            static = f"{link(packages[(platform, SETUP)])} (setup)<br>{static} (portable)"
+        rows.append(f"| {system} {label} | {static} | {link(packages[(platform, 'modular')])} |")
     macos = ("The macOS disk images are signed and notarized by Apple."
              if macos_notarized else
              "The macOS disk images are **not notarized**. After dragging Ballance and Ballance Installer "
@@ -87,14 +99,15 @@ def release_notes(packages, repo, tag, macos_notarized):
         "## Which file do I download?",
         "",
         "This release does not contain the original game's data: you need your own copy of Ballance. "
-        "Ballance Installer copies the data from your Ballance folder: it is in the package's `Bin` folder "
-        "on Windows and Linux, and next to Ballance in the macOS disk image.",
+        "On Windows, the setup asks for your Ballance folder and copies the data. In the zip and Linux "
+        "packages, run `Bin/BallanceInstaller`; on macOS, open Ballance Installer from the disk image.",
         "",
         "| System | **static** (to play) | modular (for mods) |",
         "| --- | --- | --- |",
         *rows,
         "",
-        "- **static**: the engine is built into the player. Fewest files.",
+        "- **static**: the engine is built into the player. Fewest files. On Windows, the setup installs it "
+        "for your user account without administrator rights, with a Start menu shortcut and an uninstaller.",
         "- **modular**: engine modules are separate files that mods can add to or replace.",
         "",
         macos,
@@ -103,8 +116,9 @@ def release_notes(packages, repo, tag, macos_notarized):
         "",
         "## 下载哪个文件？",
         "",
-        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。每个包里的 README.txt 说明了如何把原版数据复制到 `Bin` 文件夹旁边。"
-        "只是玩游戏请选 **static**；要装 Mod 或替换引擎模块请选 modular。",
+        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。Windows 安装程序会让你选择原版文件夹并复制数据；"
+        "zip 和 Linux 包请运行 `Bin/BallanceInstaller`；macOS 请打开磁盘映像里的 Ballance Installer。"
+        "只是玩游戏请选 **static**（Windows 上推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
         "",
     ])
 

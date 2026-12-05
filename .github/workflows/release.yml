@@ -185,14 +185,43 @@ jobs:
         build-type: Release
         install-linux-dependencies: true
 
+    - name: Install NSIS for the Windows setup
+      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static'
+      run: |
+        if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and -not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+          choco install nsis --no-progress -y
+        }
+
     - name: Configure
-      run: cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} ${{ matrix.platform.configure_arguments }} "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT= "-DBALLANCE_PACKAGE_PLATFORM=${{ matrix.platform.name }}" "-DBALLANCE_DIST_DIR=${{ github.workspace }}/dist"
+      run: cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} ${{ matrix.platform.configure_arguments }} "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT= "-DBALLANCE_PACKAGE_PLATFORM=${{ matrix.platform.name }}" "-DBALLANCE_DIST_DIR=${{ github.workspace }}/dist" ${{ startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static' && '-DBALLANCE_REQUIRE_SETUP=ON' || '' }}
 
     - name: Build and package
       run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-package
 
     - name: Test staged layout
       run: ctest --test-dir ${{ env.BUILD_DIR }} -C Release --output-on-failure
+
+    - name: Test the Windows setup
+      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static'
+      run: |
+        $setup = Get-Item "dist/Ballance-*-${{ matrix.platform.name }}-setup.exe"
+        $target = Join-Path $env:RUNNER_TEMP "BallanceSetupTest"
+        $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ballance"
+        $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$target" -Wait -PassThru
+        if ($install.ExitCode -ne 0) { throw "Setup failed with exit code $($install.ExitCode)" }
+        foreach ($file in "Bin\Player.exe", "Bin\BallanceInstaller.exe", "Bin\Player.ini", "LICENSE.txt", "Uninstall.exe") {
+          if (-not (Test-Path (Join-Path $target $file))) { throw "Setup did not install $file" }
+        }
+        if (Test-Path (Join-Path $target "README.txt")) { throw "Setup must not install README.txt" }
+        if (-not (Test-Path $key)) { throw "Setup did not register its uninstaller" }
+        $output = Join-Path $env:RUNNER_TEMP "installer-check.txt"
+        $check = Start-Process -FilePath (Join-Path $target "Bin\BallanceInstaller.exe") -ArgumentList "--check" -RedirectStandardOutput $output -Wait -PassThru
+        if ($check.ExitCode -ne 0 -or -not (Get-Content $output -Raw).StartsWith("Ballance Installer")) { throw "Installed BallanceInstaller.exe does not start" }
+        # _?= keeps the uninstaller in place so that it runs to completion here.
+        $uninstall = Start-Process -FilePath (Join-Path $target "Uninstall.exe") -ArgumentList "/S", "_?=$target" -Wait -PassThru
+        if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed with exit code $($uninstall.ExitCode)" }
+        if ((Test-Path (Join-Path $target "Bin\Player.exe")) -or (Test-Path $key)) { throw "Uninstall left the runtime or its registration behind" }
+        if (-not (Test-Path (Join-Path $target "Bin\Player.ini"))) { throw "Uninstall removed the settings without being asked" }
 
     - name: Import Developer ID and validate Apple credentials
       id: signing
