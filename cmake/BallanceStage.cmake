@@ -185,6 +185,39 @@ add_test(NAME StageLayout
 
 set_tests_properties(StageLayout PROPERTIES DEPENDS StageInstall)
 
+# dist: stage, then write the release package for this platform and linkage.
+if (WIN32)
+    set(_ballance_package_format zip)
+elseif (APPLE)
+    set(_ballance_package_format dmg)
+else ()
+    set(_ballance_package_format tar.gz)
+endif ()
+if (BALLANCE_BUILD_STATIC)
+    set(_ballance_package_variant static)
+else ()
+    set(_ballance_package_variant modular)
+endif ()
+add_custom_target(dist
+        COMMAND "${CMAKE_COMMAND}"
+                "-DSTAGE_ROOT:PATH=${CMAKE_INSTALL_PREFIX}"
+                "-DWORK_DIR:PATH=${CMAKE_BINARY_DIR}/package"
+                "-DDIST_DIR:PATH=${BALLANCE_DIST_DIR}"
+                "-DSOURCE_DIR:PATH=${PROJECT_SOURCE_DIR}"
+                "-DVERSION=${PROJECT_VERSION}"
+                "-DPLATFORM=${BALLANCE_PACKAGE_PLATFORM}"
+                "-DVARIANT=${_ballance_package_variant}"
+                "-DFORMAT=${_ballance_package_format}"
+                "-DHOMEPAGE=${PROJECT_HOMEPAGE_URL}"
+                "-DBALLANCE_COMPONENT_MANIFEST:FILEPATH=${_ballance_component_manifest}"
+                "-DCHECK_SDL3_RUNTIME:BOOL=${_ballance_check_sdl3_runtime}"
+                -P "${CMAKE_CURRENT_LIST_DIR}/PackageRelease.cmake"
+        COMMENT "Packaging Ballance-${PROJECT_VERSION}-${BALLANCE_PACKAGE_PLATFORM}-${_ballance_package_variant}.${_ballance_package_format}"
+        USES_TERMINAL
+        VERBATIM
+)
+add_dependencies(dist stage)
+
 if (APPLE)
     set(_ballance_app_min_macos "${CMAKE_OSX_DEPLOYMENT_TARGET}")
     if (NOT _ballance_app_min_macos)

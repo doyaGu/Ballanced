@@ -1,0 +1,163 @@
+"""Publish the Ballance release packages of one tag as a draft GitHub release.
+
+Every platform must provide both variants. The release gets SHA256SUMS.txt and
+notes with a table of which file to download; generated change notes follow.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from urllib.parse import quote
+
+
+# Order and labels of the download table. Names match ci platform names.
+PLATFORMS = {
+    "windows-x64": ("Windows", "64-bit (most PCs)", "zip"),
+    "windows-x86": ("Windows", "32-bit", "zip"),
+    "windows-arm64": ("Windows", "on Arm", "zip"),
+    "macos-arm64": ("macOS", "Apple silicon (M1 and later)", "dmg"),
+    "macos-x64": ("macOS", "Intel", "dmg"),
+    "linux-x64": ("Linux", "x86-64", "tar.gz"),
+    "linux-arm64": ("Linux", "Arm64", "tar.gz"),
+}
+VARIANTS = ("static", "modular")
+CHECKSUMS = "SHA256SUMS.txt"
+
+
+def run(args, **kwargs):
+    result = subprocess.run([str(a) for a in args], capture_output=True, text=True, **kwargs)
+    if result.returncode:
+        raise RuntimeError(f"{args[0]} failed ({result.returncode}): {result.stdout}{result.stderr}")
+    return result
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def package_files(directory, version):
+    """Return {(platform, variant): path}, requiring exactly the full matrix."""
+    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular)\.(zip|tar\.gz|dmg)")
+    found = {}
+    for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+        if path.name == CHECKSUMS:
+            continue
+        match = pattern.fullmatch(path.name)
+        if not match or match[1] not in PLATFORMS or PLATFORMS[match[1]][2] != match[3]:
+            raise RuntimeError(f"Unexpected file in release directory: {path.name}")
+        key = (match[1], match[2])
+        if key in found:
+            raise RuntimeError(f"Duplicate release package: {path.name}")
+        found[key] = path
+    missing = [f"{platform}-{variant}" for platform in PLATFORMS for variant in VARIANTS
+               if (platform, variant) not in found]
+    if missing:
+        raise RuntimeError("Missing release packages: " + ", ".join(missing))
+    return found
+
+
+def write_checksums(packages, directory):
+    lines = [f"{sha256(path)}  {path.name}\n" for path in sorted(packages.values(), key=lambda p: p.name)]
+    checksums = directory / CHECKSUMS
+    checksums.write_text("".join(lines), encoding="utf-8")
+    return checksums
+
+
+def release_notes(packages, repo, tag, macos_notarized):
+    def link(path):
+        return f"[{path.name}](https://github.com/{repo}/releases/download/{quote(tag)}/{quote(path.name)})"
+
+    rows = []
+    for platform, (system, label, _) in PLATFORMS.items():
+        rows.append(f"| {system} {label} | {link(packages[(platform, 'static')])} | {link(packages[(platform, 'modular')])} |")
+    macos = ("The macOS disk images are signed and notarized by Apple."
+             if macos_notarized else
+             "The macOS disk images are **not notarized**. After copying the folder out of the disk image, "
+             "run `xattr -dr com.apple.quarantine <folder>` once before starting the game.")
+    return "\n".join([
+        "## Which file do I download?",
+        "",
+        "This release does not contain the original game's data: you need your own copy of Ballance. "
+        "Each package has a README.txt that explains how to copy the original data next to its `Bin` folder.",
+        "",
+        "| System | **static** (to play) | modular (for mods) |",
+        "| --- | --- | --- |",
+        *rows,
+        "",
+        "- **static**: the engine is built into the player. Fewest files.",
+        "- **modular**: engine modules are separate files that mods can add to or replace.",
+        "",
+        macos,
+        "",
+        f"`{CHECKSUMS}` lists the SHA-256 checksum of every package.",
+        "",
+        "## 下载哪个文件？",
+        "",
+        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。每个包里的 README.txt 说明了如何把原版数据复制到 `Bin` 文件夹旁边。"
+        "只是玩游戏请选 **static**；要装 Mod 或替换引擎模块请选 modular。",
+        "",
+    ])
+
+
+def remote_tag(repo, tag):
+    run(["git", "check-ref-format", "refs/tags/" + tag])
+    obj = json.loads(run(["gh", "api", f"repos/{repo}/git/ref/tags/{quote(tag, safe='')}"]).stdout)["object"]
+    for _ in range(16):
+        if obj["type"] == "commit":
+            return obj["sha"]
+        if obj["type"] != "tag":
+            break
+        obj = json.loads(run(["gh", "api", f"repos/{repo}/git/tags/{obj['sha']}"]).stdout)["object"]
+    raise RuntimeError("Release tag does not resolve to a commit")
+
+
+def publish(directory, repo, tag, version, revision, macos_notarized):
+    packages = package_files(directory, version)
+    checksums = write_checksums(packages, directory)
+    files = [*sorted(packages.values(), key=lambda p: p.name), checksums]
+    if remote_tag(repo, tag) != revision:
+        raise RuntimeError("Release tag moved after the packages were built; refusing to publish")
+    with tempfile.TemporaryDirectory() as temporary:
+        notes = Path(temporary) / "notes.md"
+        notes.write_text(release_notes(packages, repo, tag, macos_notarized), encoding="utf-8")
+        exists = subprocess.run(["gh", "release", "view", tag, "--repo", repo],
+                                capture_output=True, text=True).returncode == 0
+        if exists:
+            run(["gh", "release", "upload", tag, *files, "--repo", repo, "--clobber"])
+            run(["gh", "release", "edit", tag, "--repo", repo, "--notes-file", notes])
+        else:
+            run(["gh", "release", "create", tag, *files, "--repo", repo, "--draft", "--verify-tag",
+                 "--title", f"Ballance {version}", "--notes-file", notes, "--generate-notes"])
+    assets = {asset["name"]: asset for asset in
+              json.loads(run(["gh", "release", "view", tag, "--repo", repo, "--json", "assets"]).stdout)["assets"]}
+    for path in files:
+        asset = assets.get(path.name, {})
+        if asset.get("state") != "uploaded" or asset.get("digest") != "sha256:" + sha256(path):
+            raise RuntimeError(f"Uploaded asset verification failed: {path.name}")
+    print(f"Published {len(packages)} packages and {CHECKSUMS} to the {tag} draft release")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", required=True, type=Path)
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--macos-notarized", action="store_true")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
+        parser.error("--revision must be a full commit id")
+    publish(args.directory, args.repo, args.tag, args.version, args.revision, args.macos_notarized)
+
+
+if __name__ == "__main__":
+    main()

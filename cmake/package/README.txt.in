@@ -1,0 +1,104 @@
+Ballance @BALLANCE_VERSION@ (@PACKAGE_PLATFORM@, @PACKAGE_VARIANT@)
+================================================================================
+
+An unofficial, open-source runtime for the game Ballance. It does not contain
+any of the original game's data: you need your own copy of Ballance.
+
+Source code and updates: @PROJECT_HOMEPAGE@
+
+--------------------------------------------------------------------------------
+Getting started
+--------------------------------------------------------------------------------
+
+1. @STEP_UNPACK_EN@
+
+2. From your original Ballance installation, copy these six items into this
+   folder, next to the "Bin" folder:
+
+       3D Entities/   Sounds/   Text/   Textures/   base.cmo   Database.tdb
+
+   Copy them; do not move them. Your original game stays untouched, and
+   Database.tdb (which holds your scores and settings) keeps a separate copy
+   here.
+
+3. Start the game: @PLAYER_COMMAND@
+@PLATFORM_NOTES_EN@
+The folder should then look like this:
+
+    @PACKAGE_NAME@/
+        3D Entities/  BuildingBlocks/  Bin/  Fonts/  Licenses/  Managers/
+        Plugins/  RenderEngines/  Sounds/  Text/  Textures/
+        base.cmo  Database.tdb  README.txt  LICENSE.txt  VERSION.txt
+
+Do not unpack this package into your original Ballance folder: it would replace
+the original Bin/Player.exe.
+
+Settings are stored in Bin/Player.ini and the log in Bin/Player.log. Run the
+player with --help to see the command-line options.
+
+--------------------------------------------------------------------------------
+Static or modular?
+--------------------------------------------------------------------------------
+
+static   The engine is built into the player. Fewest files; choose this to play.
+modular  Engine modules are separate files in BuildingBlocks/, Managers/,
+         Plugins/ and RenderEngines/. Choose this for mods or to replace modules.
+
+This package is the @PACKAGE_VARIANT@ variant.
+
+--------------------------------------------------------------------------------
+Licenses and reporting problems
+--------------------------------------------------------------------------------
+
+LICENSE.txt covers this runtime. Licenses/ holds the licenses of the engine and
+the third-party components it includes. VERSION.txt identifies the exact build;
+please attach it, and Bin/Player.log, when you report a problem at
+@PROJECT_HOMEPAGE@/issues
+
+Ballance is a trademark of its respective owners. This project is not
+affiliated with or endorsed by them.
+
+
+================================================================================
+简体中文
+================================================================================
+
+这是 Ballance 游戏的非官方开源运行时，不包含原版游戏的任何数据，需要你自己
+拥有一份原版 Ballance。
+
+源代码与更新：@PROJECT_HOMEPAGE@
+
+使用方法
+
+1. @STEP_UNPACK_ZH@
+
+2. 从原版 Ballance 的安装目录中，把下面六项复制到本文件夹里，和 "Bin" 文件夹
+   放在同一层：
+
+       3D Entities/   Sounds/   Text/   Textures/   base.cmo   Database.tdb
+
+   请复制，不要剪切。这样原版游戏不受影响；Database.tdb 保存成绩和设置，这里
+   会有一份独立的副本。
+
+3. 启动游戏：@PLAYER_COMMAND@
+@PLATFORM_NOTES_ZH@
+不要把本包解压到原版 Ballance 的目录里，否则会覆盖原版的 Bin/Player.exe。
+
+设置保存在 Bin/Player.ini，日志在 Bin/Player.log。用 --help 参数运行可以查看
+全部命令行选项。
+
+static 与 modular
+
+static   引擎编译进了程序本身，文件最少，只是玩游戏选这个。
+modular  引擎模块是 BuildingBlocks/、Managers/、Plugins/、RenderEngines/ 里的
+         独立文件，适合装 Mod 或替换模块。
+
+本包是 @PACKAGE_VARIANT@ 版本。
+
+许可证与问题反馈
+
+LICENSE.txt 是本运行时的许可证，Licenses/ 里是引擎和所含第三方组件的许可证。
+VERSION.txt 记录了这次构建的确切版本；反馈问题时请附上它和 Bin/Player.log：
+@PROJECT_HOMEPAGE@/issues
+
+Ballance 是其权利人的商标。本项目与权利人无关，也未获得其认可。

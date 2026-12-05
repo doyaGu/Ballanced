@@ -44,7 +44,8 @@ def classify(paths):
                 scripts.add('ci')
         elif path.startswith('tests/player/') or path == '.github/scripts/test_player_sessions.py':
             scripts.add('player_sessions')
-        elif (path.startswith('.github/scripts/') and 'macos_release' in Path(path).name) or path == '.github/workflows/macos-release.yml':
+        elif path in {'.github/scripts/macos_release.py', '.github/scripts/publish_release.py',
+                      '.github/scripts/test_release.py', '.github/workflows/release.yml'}:
             scripts.add('release')
         elif path.startswith('.github/'):
             scripts.add('ci')
@@ -54,7 +55,8 @@ def classify(paths):
             checks.add('StageInstallScheduling')
         elif path == 'cmake/TestBuildRegeneration.cmake':
             checks.add('CMakeRegeneration')
-        elif path.endswith(('.cmake', 'CMakeLists.txt')) or path in {'CMakePresets.json', '.gitmodules'}:
+        elif (path.endswith(('.cmake', 'CMakeLists.txt')) or path.startswith('cmake/package/')
+              or path in {'CMakePresets.json', '.gitmodules'}):
             application_build = True
             modules.add('assembly')
             layout = True

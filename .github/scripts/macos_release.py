@@ -1,8 +1,11 @@
-"""Sign, notarize and verify the installed macOS runtime on a CI runner."""
+"""Sign, notarize and verify a macOS release package on a CI runner.
+
+The package is the folder the dist target leaves in <build>/package: the disk
+image holds that one folder, which users copy somewhere writable.
+"""
 
 import argparse
 import base64
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -130,11 +133,21 @@ def sign_stage(stage, work):
     print(f"Verified Developer ID signatures on {len(binaries)} Mach-O files")
 
 
-def notarize(stage, image, work, revision):
+def package_folder(root):
+    """Return the single package folder inside a volume or package directory."""
+    entries = [entry for entry in root.iterdir() if not entry.name.startswith(".")]
+    if len(entries) != 1 or not entries[0].is_dir():
+        raise RuntimeError(f"Expected exactly one package folder in {root}")
+    return entries[0]
+
+
+def notarize(stage, image, work):
     state = load_state(work)
+    if package_folder(stage.parent) != stage:
+        raise RuntimeError("The package folder must be the only entry of its parent directory")
     verify_signatures(stage, state["team"])
     image.parent.mkdir(parents=True, exist_ok=True)
-    run(["hdiutil", "create", "-ov", "-volname", "Ballanced", "-srcfolder", stage,
+    run(["hdiutil", "create", "-ov", "-volname", "Ballance", "-srcfolder", stage.parent,
          "-fs", "HFS+", "-format", "UDZO", image])
     run(["codesign", "--force", "--timestamp", "--sign", state["identity"],
          "--keychain", state["keychain"], image])
@@ -155,10 +168,7 @@ def notarize(stage, image, work, revision):
     run(["xcrun", "stapler", "staple", image])
     run(["xcrun", "stapler", "validate", image])
     run(["hdiutil", "verify", image])
-    write_json(image.with_suffix(".json"), {
-        "name": image.name, "source_sha": revision, "team_id": state["team"],
-        "notarization_id": result["id"], "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
-    })
+    print(f"Notarized {image.name} (submission {result['id']})")
 
 
 def verify_image(image, work):
@@ -176,9 +186,10 @@ def verify_image(image, work):
         mounted.mkdir()
         run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mounted, downloaded])
         try:
-            verify_signatures(mounted, state["team"])
-            copied = temporary / "copied runtime"
-            run(["ditto", mounted, copied])
+            package = package_folder(mounted)
+            verify_signatures(package, state["team"])
+            copied = temporary / "copied package" / package.name
+            run(["ditto", package, copied])
             for path in [copied, *copied.rglob("*")]:
                 if not path.is_symlink():
                     run(["xattr", "-w", "com.apple.quarantine", quarantine, path])
@@ -188,7 +199,7 @@ def verify_image(image, work):
                 raise RuntimeError("Quarantined runtime failed startup: " + startup.stdout + startup.stderr)
         finally:
             run(["hdiutil", "detach", mounted])
-    print("Stapled DMG passed Gatekeeper assessment and quarantined runtime startup")
+    print("Stapled DMG passed Gatekeeper assessment and quarantined package startup")
 
 
 def cleanup(work):
@@ -210,7 +221,6 @@ def main():
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--image", type=Path)
-    parser.add_argument("--revision")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     if args.operation == "setup":
@@ -220,9 +230,7 @@ def main():
     elif args.operation == "sign":
         sign_stage(args.stage.resolve(), work)
     elif args.operation == "notarize":
-        if not args.revision or not re.fullmatch(r"[0-9a-f]{40}", args.revision):
-            parser.error("--revision must be the checked-out source commit")
-        notarize(args.stage.resolve(), args.image.resolve(), work, args.revision)
+        notarize(args.stage.resolve(), args.image.resolve(), work)
     else:
         verify_image(args.image.resolve(), work)
 

@@ -31,6 +31,17 @@ class ApplicationContractsTest(unittest.TestCase):
         self.assertIn("needs.changes.outputs.light_checks != '[]'", workflow)
         self.assertIn("run_cmake_checks.py --checks '${{ needs.changes.outputs.light_checks }}'", workflow)
 
+    def test_release_packaging_changes_build_and_release_tools_run_their_tests(self):
+        for path in ('cmake/PackageRelease.cmake', 'cmake/VerifyPackage.cmake', 'cmake/package/README.txt.in'):
+            with self.subTest(path=path):
+                self.assertTrue(classify([path])['build'])
+        for path in ('.github/workflows/release.yml', '.github/scripts/publish_release.py',
+                     '.github/scripts/test_release.py'):
+            with self.subTest(path=path):
+                self.assertEqual(classify([path])['scripts'], ['release'])
+        workflow = (ROOT / '.github/workflows/validate.yml').read_text()
+        self.assertIn('-p "test_release.py"', workflow)
+
     def test_reusable_workflow_preserves_test_only_selection(self):
         scope = {'modules': ['player'], 'checks': [], 'build_runtime': False}
         output = subprocess.check_output(['python3', '-B', str(ROOT / '.github/scripts/app_ci.py'),

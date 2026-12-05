@@ -8,20 +8,27 @@ This document describes the cross-platform SDL3 runtime on the default `sdl` bra
 
 ## For players
 
-Download the latest pre-built release:
+Download the latest release:
 
 **https://github.com/doyaGu/Ballanced/releases**
+
+Each platform has two packages, `Ballance-<version>-<platform>-static` and
+`-modular`. Choose **static** to play; choose **modular** to use mods that add
+or replace engine modules. The release page has a table of which file to
+download.
 
 ### Installation
 
 1. Get a legal copy of the original Ballance game.
-2. Extract the release package into the **game root**, alongside the original asset directories. The archive already contains `Bin/`, `RenderEngines/`, `Managers/`, `Plugins/`, and `BuildingBlocks/`.
-3. Run `Bin\Player.exe` on Windows or `Bin/Player` on Linux and macOS.
+2. Unpack the package anywhere outside the original game folder. On macOS, open
+   the `.dmg` and drag the `Ballance-…` folder to a writable place.
+3. Copy `3D Entities/`, `Sounds/`, `Text/`, `Textures/`, `base.cmo` and
+   `Database.tdb` from the original game into that folder, next to `Bin/`.
+4. Run `Bin\Player.exe` on Windows or `Bin/Player` on Linux and macOS.
 
-Windows does not require compatibility mode or registry edits.
-
-For a macOS `.dmg` release, open the disk image and copy its contents into the
-game root before starting `Bin/Player`.
+The package's `README.txt` has the same steps, in English and Chinese. Windows
+does not require compatibility mode or registry edits. Do not unpack a package
+into the original game folder: it would replace the original `Bin/Player.exe`.
 
 ### Flat layout (alternative)
 

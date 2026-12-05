@@ -186,7 +186,7 @@ jobs:
       run: python3 -B -m unittest discover -s .github/scripts -p "test_ci_*.py"
     - name: Check release
       if: ${{ contains(fromJSON(needs.changes.outputs.scripts), 'release') }}
-      run: python3 -B -m unittest discover -s .github/scripts -p "test_macos_release.py"
+      run: python3 -B -m unittest discover -s .github/scripts -p "test_release.py"
     - name: Check player_sessions
       if: ${{ contains(fromJSON(needs.changes.outputs.scripts), 'player_sessions') }}
       run: python3 -B -m unittest discover -s .github/scripts -p "test_player_sessions.py"

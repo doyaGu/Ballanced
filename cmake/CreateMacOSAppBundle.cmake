@@ -7,7 +7,7 @@
 #         [-DICON_SOURCE=<path/to/icon.{icns,ico,png}>]
 #         [-DAPP_NAME=Ballance]
 #         [-DAPP_DISPLAY_NAME=Ballance]
-#         [-DAPP_BUNDLE_IDENTIFIER=org.ballanced.player]
+#         [-DAPP_BUNDLE_IDENTIFIER=io.github.doyagu.ballance]
 #         [-DAPP_SHORT_VERSION=0.2.0]
 #         [-DAPP_VERSION=0.2.0.0]
 #         [-DAPP_MIN_MACOS_VERSION=13.0]
@@ -72,7 +72,7 @@ if (NOT DEFINED APP_DISPLAY_NAME OR APP_DISPLAY_NAME STREQUAL "")
     set(APP_DISPLAY_NAME "${APP_NAME}")
 endif ()
 if (NOT DEFINED APP_BUNDLE_IDENTIFIER OR APP_BUNDLE_IDENTIFIER STREQUAL "")
-    set(APP_BUNDLE_IDENTIFIER "org.ballanced.player")
+    set(APP_BUNDLE_IDENTIFIER "io.github.doyagu.ballance")
 endif ()
 if (NOT DEFINED APP_SHORT_VERSION OR APP_SHORT_VERSION STREQUAL "")
     set(APP_SHORT_VERSION "0.2.0")
@@ -84,7 +84,7 @@ if (NOT DEFINED APP_MIN_MACOS_VERSION OR APP_MIN_MACOS_VERSION STREQUAL "")
     set(APP_MIN_MACOS_VERSION "13.0")
 endif ()
 if (NOT DEFINED APP_COPYRIGHT OR APP_COPYRIGHT STREQUAL "")
-    set(APP_COPYRIGHT "Ballanced")
+    set(APP_COPYRIGHT "Unofficial Ballance runtime")
 endif ()
 if (NOT DEFINED SIGN_IDENTITY)
     set(SIGN_IDENTITY "-")

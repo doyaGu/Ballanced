@@ -1,0 +1,204 @@
+# Turns the staged runtime into a release package in DIST_DIR.
+#
+#   cmake -DSTAGE_ROOT=<stage> -DWORK_DIR=<build>/package -DDIST_DIR=<dist>
+#         -DSOURCE_DIR=<source> -DVERSION=<x.y.z> -DPLATFORM=<os-arch>
+#         -DVARIANT=static|modular -DFORMAT=zip|tar.gz|dmg
+#         -DBALLANCE_COMPONENT_MANIFEST=<build>/RuntimeComponents.cmake
+#         [-DHOMEPAGE=<url>] [-DCHECK_SDL3_RUNTIME=ON|OFF] -P PackageRelease.cmake
+#
+# The package is one folder, Ballance-<version>-<platform>-<variant>, holding the
+# runtime, README.txt, LICENSE.txt and VERSION.txt. Game assets that a local
+# build staged are left out. WORK_DIR/<name> keeps the unpacked folder, which
+# release signing works on before it rebuilds the disk image.
+cmake_minimum_required(VERSION 3.25)
+
+foreach (required IN ITEMS STAGE_ROOT WORK_DIR DIST_DIR SOURCE_DIR VERSION PLATFORM VARIANT FORMAT
+        BALLANCE_COMPONENT_MANIFEST)
+    if (NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
+        message(FATAL_ERROR "${required} is required")
+    endif ()
+endforeach ()
+if (NOT VARIANT MATCHES "^(static|modular)$")
+    message(FATAL_ERROR "VARIANT must be static or modular: ${VARIANT}")
+endif ()
+if (NOT FORMAT MATCHES "^(zip|tar\\.gz|dmg)$")
+    message(FATAL_ERROR "FORMAT must be zip, tar.gz or dmg: ${FORMAT}")
+endif ()
+if (NOT PLATFORM MATCHES "^[a-z0-9]+-[a-z0-9_]+$")
+    message(FATAL_ERROR "PLATFORM must look like windows-x64: ${PLATFORM}")
+endif ()
+if (NOT IS_DIRECTORY "${STAGE_ROOT}")
+    message(FATAL_ERROR "Stage root not found: ${STAGE_ROOT}")
+endif ()
+if (NOT DEFINED HOMEPAGE OR HOMEPAGE STREQUAL "")
+    set(HOMEPAGE "https://github.com/doyaGu/Ballanced")
+endif ()
+if (NOT DEFINED CHECK_SDL3_RUNTIME)
+    set(CHECK_SDL3_RUNTIME ON)
+endif ()
+foreach (path_var IN ITEMS STAGE_ROOT WORK_DIR DIST_DIR SOURCE_DIR)
+    get_filename_component(${path_var} "${${path_var}}" ABSOLUTE)
+endforeach ()
+
+set(name "Ballance-${VERSION}-${PLATFORM}-${VARIANT}")
+set(package "${WORK_DIR}/${name}")
+set(archive "${DIST_DIR}/${name}.${FORMAT}")
+set(asset_items "3D Entities" Sounds Text Textures base.cmo Database.tdb)
+message(STATUS "[Package] ${name}.${FORMAT}")
+
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${package}")
+file(COPY "${STAGE_ROOT}/" DESTINATION "${package}"
+        PATTERN ".DS_Store" EXCLUDE)
+foreach (item IN LISTS asset_items)
+    if (EXISTS "${package}/${item}")
+        message(STATUS "[Package] Leaving out staged game asset: ${item}")
+        file(REMOVE_RECURSE "${package}/${item}")
+    endif ()
+endforeach ()
+
+# README.txt
+if (PLATFORM MATCHES "^windows-")
+    set(PLAYER_COMMAND "double-click Bin\\Player.exe")
+    set(STEP_UNPACK_EN "Unpack this archive anywhere you like, for example to your Desktop.")
+    set(STEP_UNPACK_ZH "把压缩包解压到任意位置，例如桌面。")
+    set(PLATFORM_NOTES_EN "")
+    set(PLATFORM_NOTES_ZH "")
+elseif (PLATFORM MATCHES "^macos-")
+    set(PLAYER_COMMAND "open Terminal in this folder and run ./Bin/Player")
+    set(STEP_UNPACK_EN "Open the disk image and drag the ${name} folder to a writable
+   place such as your Documents folder. The game cannot run from the disk image.")
+    set(STEP_UNPACK_ZH "打开磁盘映像，把 ${name} 文件夹拖到“文稿”等可写的位置。
+   不能直接在磁盘映像里运行。")
+    set(PLATFORM_NOTES_EN "
+   If macOS says the player cannot be opened because it is from an unidentified
+   developer, this build was not notarized. Clear the download flag once:
+       xattr -dr com.apple.quarantine \"/path/to/${name}\"
+")
+    set(PLATFORM_NOTES_ZH "
+   如果 macOS 提示无法打开来自身份不明开发者的程序，说明这个版本没有经过公证。
+   运行一次下面的命令清除下载标记即可：
+       xattr -dr com.apple.quarantine \"/path/to/${name}\"
+")
+else ()
+    set(PLAYER_COMMAND "run ./Bin/Player from this folder")
+    set(STEP_UNPACK_EN "Unpack this archive anywhere you like:
+       tar -xzf ${name}.tar.gz")
+    set(STEP_UNPACK_ZH "把压缩包解压到任意位置：
+       tar -xzf ${name}.tar.gz")
+    set(PLATFORM_NOTES_EN "
+   The player needs a desktop with Vulkan graphics drivers.
+")
+    set(PLATFORM_NOTES_ZH "
+   运行需要桌面环境和 Vulkan 显卡驱动。
+")
+endif ()
+set(BALLANCE_VERSION "${VERSION}")
+set(PACKAGE_PLATFORM "${PLATFORM}")
+set(PACKAGE_VARIANT "${VARIANT}")
+set(PACKAGE_NAME "${name}")
+set(PROJECT_HOMEPAGE "${HOMEPAGE}")
+configure_file("${CMAKE_CURRENT_LIST_DIR}/package/README.txt.in" "${package}/README.txt" @ONLY)
+if (PLATFORM MATCHES "^windows-")
+    # Notepad and other Windows editors expect CRLF line endings.
+    file(READ "${package}/README.txt" readme)
+    string(REPLACE "\n" "\r\n" readme "${readme}")
+    file(WRITE "${package}/README.txt" "${readme}")
+endif ()
+
+# LICENSE.txt
+file(COPY_FILE "${SOURCE_DIR}/LICENSE" "${package}/LICENSE.txt")
+
+# VERSION.txt
+function(_git_revision directory out_revision out_modified)
+    set(${out_revision} "unknown" PARENT_SCOPE)
+    set(${out_modified} "" PARENT_SCOPE)
+    find_package(Git QUIET)
+    if (NOT GIT_EXECUTABLE)
+        return()
+    endif ()
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${directory}" rev-parse HEAD
+            RESULT_VARIABLE result OUTPUT_VARIABLE revision ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if (NOT result EQUAL 0)
+        return()
+    endif ()
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${directory}" status --porcelain --untracked-files=no
+            OUTPUT_VARIABLE status ERROR_QUIET)
+    set(${out_revision} "${revision}" PARENT_SCOPE)
+    if (NOT status STREQUAL "")
+        set(${out_modified} " (modified)" PARENT_SCOPE)
+    endif ()
+endfunction()
+
+_git_revision("${SOURCE_DIR}" source_revision source_modified)
+_git_revision("${SOURCE_DIR}/Source/Player" player_revision player_modified)
+# string(TIMESTAMP) follows SOURCE_DATE_EPOCH for reproducible packages.
+string(TIMESTAMP built "%Y-%m-%d %H:%M UTC" UTC)
+set(version_text "Ballance ${VERSION}
+Platform: ${PLATFORM}
+Variant: ${VARIANT}
+Built: ${built}
+Source: ${HOMEPAGE}/tree/${source_revision}${source_modified}
+Player: ${player_revision}${player_modified}
+")
+set(engine_manifest "${package}/Bin/NeMo2-manifest.json")
+if (EXISTS "${engine_manifest}")
+    file(READ "${engine_manifest}" engine)
+    string(JSON engine_version GET "${engine}" version)
+    string(APPEND version_text "Engine: NeMo2 ${engine_version}\n")
+    string(JSON component_count LENGTH "${engine}" components)
+    math(EXPR last "${component_count} - 1")
+    foreach (index RANGE ${last})
+        string(JSON component MEMBER "${engine}" components ${index})
+        string(JSON revision GET "${engine}" components "${component}" revision)
+        string(JSON modified GET "${engine}" components "${component}" modified)
+        set(suffix "")
+        if (modified)
+            set(suffix " (modified)")
+        endif ()
+        string(APPEND version_text "  ${component}: ${revision}${suffix}\n")
+    endforeach ()
+else ()
+    message(FATAL_ERROR "Staged runtime has no engine manifest: ${engine_manifest}")
+endif ()
+file(WRITE "${package}/VERSION.txt" "${version_text}")
+
+set(static OFF)
+if (VARIANT STREQUAL "static")
+    set(static ON)
+endif ()
+set(verify_args "-DBALLANCE_COMPONENT_MANIFEST=${BALLANCE_COMPONENT_MANIFEST}"
+        "-DBALLANCE_BUILD_STATIC=${static}" "-DCHECK_SDL3_RUNTIME=${CHECK_SDL3_RUNTIME}")
+execute_process(COMMAND "${CMAKE_COMMAND}" "-DPACKAGE_ROOT=${package}" ${verify_args}
+        -P "${CMAKE_CURRENT_LIST_DIR}/VerifyPackage.cmake"
+        RESULT_VARIABLE result)
+if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Package folder failed verification: ${package}")
+endif ()
+
+file(MAKE_DIRECTORY "${DIST_DIR}")
+file(REMOVE "${archive}")
+if (FORMAT STREQUAL "dmg")
+    find_program(hdiutil hdiutil REQUIRED)
+    # The volume holds just the package folder, which users drag somewhere writable.
+    execute_process(COMMAND "${hdiutil}" create -ov -volname Ballance -srcfolder "${WORK_DIR}"
+            -fs HFS+ -format UDZO "${archive}"
+            OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+else ()
+    if (FORMAT STREQUAL "zip")
+        set(tar_args cf "${archive}" --format=zip)
+    else ()
+        set(tar_args czf "${archive}")
+    endif ()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar ${tar_args} "${name}"
+            WORKING_DIRECTORY "${WORK_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DARCHIVE_PATH=${archive}"
+            "-DEXTRACT_ROOT=${WORK_DIR}/.verify" ${verify_args}
+            -P "${CMAKE_CURRENT_LIST_DIR}/VerifyPackage.cmake"
+            RESULT_VARIABLE result)
+    file(REMOVE_RECURSE "${WORK_DIR}/.verify")
+    if (NOT result EQUAL 0)
+        message(FATAL_ERROR "Package archive failed verification: ${archive}")
+    endif ()
+endif ()
+message(STATUS "[Package] Wrote ${archive}")

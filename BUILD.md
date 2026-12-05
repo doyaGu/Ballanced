@@ -103,29 +103,41 @@ Output path: `build/<configure-preset>/stage/`. For `windows-x86-runtime`:
 build/windows-x86-runtime/stage/Bin/Player.exe
 ```
 
-Package the stage into a release archive (`.zip`, `.tar.gz`, `.tar.bz2`, or `.tar.xz`) and verify it:
+Build the release package for the configured platform and linkage:
 
 ```bash
-cmake -DSTAGE_ROOT=build/windows-x86-runtime/stage -DARCHIVE_PATH=dist/ballance-sdl-windows-x86-runtime.zip -P cmake/PackageStage.cmake
-cmake -DARCHIVE_PATH=dist/ballance-sdl-windows-x86-runtime.zip -DEXTRACT_ROOT=build/package-check -DBALLANCE_COMPONENT_MANIFEST=build/windows-x86-runtime/RuntimeComponents.cmake -P cmake/VerifyReleaseArchive.cmake
+cmake --build --preset windows-x86-runtime-package
 ```
 
-This archive packaging path is shared by local builds and CI. Signed macOS
-releases use the disk-image workflow below.
+The `dist` target stages the runtime, then writes
+`dist/Ballance-<version>-<platform>-<variant>` as `.zip` on Windows, `.dmg` on
+macOS and `.tar.gz` on Linux. `<variant>` is `modular` for the `runtime` presets
+and `static` for the `static` presets. The package unpacks into one folder of
+the same name that holds the runtime, `README.txt` (installation steps for
+players), `LICENSE.txt` and `VERSION.txt` (the Ballance, Player and engine
+revisions). Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package
+is verified before and after archiving. Set `BALLANCE_DIST_DIR` to write
+elsewhere and `BALLANCE_PACKAGE_PLATFORM` to override the platform label.
+
+CI builds the same target. Pushing a `v<version>` tag that matches the project
+version runs `.github/workflows/release.yml`, which builds all fourteen packages
+and publishes them with `SHA256SUMS.txt` and a download table as a draft release.
 
 ## macOS release signing
 
-`.github/workflows/macos-release.yml` builds x64 and ARM64, each with runtime and
-static linkage. It signs `Player` and every bundled Mach-O library with Developer
-ID, enables Hardened Runtime for Player, submits a DMG to Apple, and staples the
-accepted notarization ticket. The DMG must pass Gatekeeper assessment and a
-startup test with download quarantine attributes before it can be published.
+When the secrets below are configured, the tag release signs `Player` and every
+bundled Mach-O library with Developer ID, enables Hardened Runtime for Player,
+submits each disk image to Apple and staples the accepted notarization ticket.
+Each image must pass Gatekeeper assessment and a startup test with download
+quarantine attributes before the release is published. Without the secrets the
+macOS images are ad hoc signed, and the release notes tell users how to clear
+the quarantine attribute. Partially configured secrets fail the release.
 
 Create a **Developer ID Application** certificate using an Apple Developer Program
 account with permission to create Developer ID certificates. Install the downloaded
 certificate on the Mac that generated its certificate signing request. In Keychain
 Access, export the identity from **My Certificates**, including its private key,
-as a password-protected `.p12` file. The same identity signs all four packages.
+as a password-protected `.p12` file. The same identity signs all four macOS packages.
 This DMG workflow does not need a Developer ID Installer certificate or a
 provisioning profile.
 
@@ -152,25 +164,6 @@ SECRET_NAME --repo doyaGu/Ballanced` and enter the value at its prompt. Keep the
 P12, private key, and app-specific password out of commits, issue comments, and
 chat messages. CI generates its temporary keychain password and removes that
 keychain after each job.
-
-To replace the macOS assets of an existing release after configuring the Secrets:
-
-```bash
-gh workflow run macos-release.yml --repo doyaGu/Ballanced --ref sdl -f tag=v0.2.0
-```
-
-The workflow takes tooling from the selected workflow revision and builds runtime
-code from the existing release tag's immutable commit. It publishes only after all
-four images have passed. After verifying the uploaded DMGs and their SHA-256
-digests, it removes the four old macOS `.tar.gz` assets and updates their filenames
-in the release notes. Windows and Linux assets are not part of this operation.
-The release tag and its draft/published state are preserved.
-
-This workflow is manual and is not invoked by the existing tag release workflow.
-It shares the tag release concurrency group so it waits for any ordinary release
-build to finish before replacing macOS assets. Missing Secrets, invalid identities,
-rejected notarization, a changed release tag, or failed distribution checks stop
-publication.
 
 Certificate and service documentation:
 [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/),

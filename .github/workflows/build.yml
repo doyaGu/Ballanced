@@ -152,11 +152,12 @@ jobs:
         cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} `
           ${{ matrix.platform.configure_arguments }} `
           "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" `
-          -DBUILD_TESTING=OFF -DPLAYER_BUILD_TESTS=OFF -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT=
+          -DBUILD_TESTING=OFF -DPLAYER_BUILD_TESTS=OFF -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT= `
+          "-DBALLANCE_PACKAGE_PLATFORM=${{ matrix.platform.name }}" "-DBALLANCE_DIST_DIR=${{ github.workspace }}/dist"
 
     - name: Build
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
-      run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-stage-release --parallel $([Environment]::ProcessorCount)
+      run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-package --parallel $([Environment]::ProcessorCount)
 
     - name: Save source timestamps for incremental builds
       if: ${{ !cancelled() && steps.cache-key.outcome == 'success' }}
@@ -170,27 +171,11 @@ jobs:
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-    - name: Create package
-      if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
-      run: |
-        $target = "sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}"
-        $archive = Join-Path $env:GITHUB_WORKSPACE "dist/ballance-$target${{ matrix.platform.archive_ext }}"
-        cmake "-DSTAGE_ROOT:PATH=build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/stage" "-DARCHIVE_PATH:PATH=$archive" -P cmake/PackageStage.cmake
-
-    - name: Verify package
-      if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
-      run: |
-        $target = "sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}"
-        $archive = Join-Path $env:GITHUB_WORKSPACE "dist/ballance-$target${{ matrix.platform.archive_ext }}"
-        $extractRoot = Join-Path $env:RUNNER_TEMP "package-$target"
-        $componentManifest = Join-Path $env:GITHUB_WORKSPACE "build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/RuntimeComponents.cmake"
-        cmake "-DARCHIVE_PATH:PATH=$archive" "-DEXTRACT_ROOT:PATH=$extractRoot" "-DBALLANCE_COMPONENT_MANIFEST:FILEPATH=$componentManifest" "-DBALLANCE_BUILD_STATIC:BOOL=${{ matrix.linkage.build_static }}" -P cmake/VerifyReleaseArchive.cmake
-
     - name: Upload package
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       uses: actions/upload-artifact@v7.0.1
       with:
-        path: dist/ballance-sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}${{ matrix.platform.archive_ext }}
+        path: dist/Ballance-*
         archive: false
         if-no-files-found: error
         retention-days: 14
