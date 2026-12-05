@@ -70,19 +70,10 @@ Put `Player` (`Player.exe` on Windows), `base.cmo`, `Database.tdb`, the asset fo
 
 ### Requirements
 
-| Platform | Toolchain | CMake |
-|----------|-----------|-------|
-| Windows (x86 / x64 / ARM64) | Visual Studio 2022 (MSVC) | 3.25+ |
-| Linux (x64 / ARM64) | GCC or Clang + Ninja | 3.25+ |
-| macOS (x64 / ARM64) | Apple Clang + Ninja | 3.25+ |
-
-SDL3 3.4.20 or newer must be on the CMake package path on all platforms. This
-includes the Metal fence completion and ownership fixes required by GPU uploads.
-The macOS stage layout supports SDL3 shared-library packages, including Homebrew.
-Staging rewrites the copied SDL3 library and its consumers to use `@rpath` and
-applies ad hoc signatures. SDL3 framework packages are not part of this layout.
-An optional manual CI workflow provides Developer ID signing and notarized disk
-images once signing credentials are configured. See [macOS release signing](BUILD.md#macos-release-signing).
+See the [build guide](BUILD.md) for CMake, SDL3, and toolchain setup. The macOS
+stage requires an SDL3 shared-library package such as Homebrew's. See
+[macOS release signing](BUILD.md#macos-release-signing) for Developer ID and
+notarization setup.
 
 ### Quick start (Windows x86)
 
@@ -104,26 +95,8 @@ build/windows-x86-runtime/stage/Bin/Player.exe
 
 See [BUILD.md](BUILD.md) for the full preset matrix, static builds, RenderEngine standalone builds, and troubleshooting.
 
-### Asset staging (optional)
-
-Point CMake at an existing Ballance installation to copy assets into the stage:
-
-```powershell
-cmake --preset windows-x86-runtime -DBALLANCE_ASSETS_ROOT=C:/path/to/your/Ballance
-cmake --build --preset windows-x86-runtime-stage-release
-```
-
-For an explicit local-development shortcut, place the assets under `assets/`
-and configure with `-DBALLANCE_AUTO_DETECT_ASSETS=ON`. Canonical presets do not
-read this ignored directory by default.
-
-### Source of truth and versioning
-
-- `CMakePresets.json` defines the supported full-runtime platform, architecture, and linkage matrix.
-- `.github/workflows/build.yml` builds and packages the platform/linkage matrix with tests disabled.
-- `.github/workflows/test.yml` selects Player and assembly checks from source changes across the same matrix. NeMo2 owns the complete engine test suite and GPU diagnostic workflows.
-- `BUILD.md` documents the supported superproject workflow. Component READMEs describe standalone workflows only.
-- Ballanced and its Git submodules are independently versioned. The root project version identifies the assembled runtime; Player and the engine/module projects keep their own versions. A component version should not be inferred from the root version or release tag.
+For original game assets in the staged build, use the
+[asset staging options](BUILD.md#custom-configuration).
 
 ## Repository structure
 
