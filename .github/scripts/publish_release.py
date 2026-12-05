@@ -1,7 +1,7 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
-Every platform must provide both variants, and Windows also a setup program
-built from the static variant. The release gets SHA256SUMS.txt and
+Every platform must provide both variants, and Windows and Linux also a setup
+program built from the static variant. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
 
@@ -27,13 +27,21 @@ PLATFORMS = {
 }
 VARIANTS = ("static", "modular")
 SETUP = "setup"
+SETUP_EXTENSIONS = {"Windows": "exe", "Linux": "run"}
 
 
 def expected_packages():
-    for platform in PLATFORMS:
+    for platform, (system, _, _) in PLATFORMS.items():
         yield from ((platform, variant) for variant in VARIANTS)
-        if platform.startswith("windows-"):
+        if system in SETUP_EXTENSIONS:
             yield platform, SETUP
+
+
+def extension(platform, variant):
+    system, _, archive = PLATFORMS[platform]
+    return SETUP_EXTENSIONS[system] if variant == SETUP else archive
+
+
 CHECKSUMS = "SHA256SUMS.txt"
 
 
@@ -54,7 +62,7 @@ def sha256(path):
 
 def package_files(directory, version):
     """Return {(platform, variant): path}, requiring exactly the full matrix."""
-    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe)")
+    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe|run)")
     expected = set(expected_packages())
     found = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
@@ -62,7 +70,7 @@ def package_files(directory, version):
             continue
         match = pattern.fullmatch(path.name)
         key = match and (match[1], match[2])
-        if key not in expected or match[3] != ("exe" if key[1] == SETUP else PLATFORMS[key[0]][2]):
+        if key not in expected or match[3] != extension(*key):
             raise RuntimeError(f"Unexpected file in release directory: {path.name}")
         if key in found:
             raise RuntimeError(f"Duplicate release package: {path.name}")
@@ -99,15 +107,16 @@ def release_notes(packages, repo, tag, macos_notarized):
         "## Which file do I download?",
         "",
         "This release does not contain the original game's data: you need your own copy of Ballance. "
-        "On Windows, the setup asks for your Ballance folder and copies the data. In the zip and Linux "
-        "packages, run `Bin/BallanceInstaller`; on macOS, open Ballance Installer from the disk image.",
+        "On Windows and Linux, the setup asks for your Ballance folder and copies the data. In the zip and "
+        "tar.gz packages, run `Bin/BallanceInstaller`; on macOS, open Ballance Installer from the disk image.",
         "",
         "| System | **static** (to play) | modular (for mods) |",
         "| --- | --- | --- |",
         *rows,
         "",
-        "- **static**: the engine is built into the player. Fewest files. On Windows, the setup installs it "
-        "for your user account without administrator rights, with a Start menu shortcut and an uninstaller.",
+        "- **static**: the engine is built into the player. Fewest files. The setup installs it for your "
+        "user account without administrator rights, with a menu entry and an uninstaller. On Linux, run "
+        "it from a terminal: `sh Ballance-…-setup.run`.",
         "- **modular**: engine modules are separate files that mods can add to or replace.",
         "",
         macos,
@@ -116,9 +125,10 @@ def release_notes(packages, repo, tag, macos_notarized):
         "",
         "## 下载哪个文件？",
         "",
-        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。Windows 安装程序会让你选择原版文件夹并复制数据；"
-        "zip 和 Linux 包请运行 `Bin/BallanceInstaller`；macOS 请打开磁盘映像里的 Ballance Installer。"
-        "只是玩游戏请选 **static**（Windows 上推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
+        "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。Windows 和 Linux 安装程序会让你选择原版文件夹并复制数据"
+        "（Linux 上在终端运行 `sh Ballance-…-setup.run`）；zip 和 tar.gz 包请运行 `Bin/BallanceInstaller`；"
+        "macOS 请打开磁盘映像里的 Ballance Installer。"
+        "只是玩游戏请选 **static**（Windows 和 Linux 上推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
         "",
     ])
 

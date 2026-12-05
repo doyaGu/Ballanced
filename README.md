@@ -26,7 +26,14 @@ Ballance for your user account without administrator rights, asks for the
 original game folder and copies the game data. Ballance then appears in the
 Start menu, and in Settings > Apps, where it can be uninstalled.
 
-With a portable zip on Windows, or on Linux:
+On Linux, run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal. It
+installs Ballance for your user account into `~/.local/share/Ballance` without
+root, adds it to the application menu and asks for the original game folder;
+pass `--game-data <folder>` to skip the dialog, or see `--help`. Run it again to
+update; `~/.local/share/Ballance/uninstall.sh` removes Ballance and keeps the
+game data, scores and settings unless you agree to remove them too.
+
+With a portable zip on Windows, or a `.tar.gz` package on Linux:
 
 1. Unpack the package anywhere outside the original game folder.
 2. Run `Bin\BallanceInstaller.exe` on Windows or `Bin/BallanceInstaller` on

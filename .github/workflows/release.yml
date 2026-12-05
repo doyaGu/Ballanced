@@ -223,6 +223,38 @@ jobs:
         if ((Test-Path (Join-Path $target "Bin\Player.exe")) -or (Test-Path $key)) { throw "Uninstall left the runtime or its registration behind" }
         if (-not (Test-Path (Join-Path $target "Bin\Player.ini"))) { throw "Uninstall removed the settings without being asked" }
 
+    - name: Test the Linux setup
+      if: startsWith(matrix.platform.name, 'linux-') && matrix.linkage.name == 'static'
+      shell: bash
+      run: |
+        set -euo pipefail
+        setup=$(echo dist/Ballance-*-${{ matrix.platform.name }}-setup.run)
+        target="$RUNNER_TEMP/Ballance Setup Test"
+        export XDG_DATA_HOME="$RUNNER_TEMP/setup-data-home"
+        entry="$XDG_DATA_HOME/applications/ballance.desktop"
+        icon="$XDG_DATA_HOME/icons/hicolor/64x64/apps/ballance.png"
+        test -x "$setup"
+        "$setup" --help | grep -- --game-data >/dev/null
+        "$setup" --prefix "$target" --no-game-data
+        for file in Bin/Player Bin/BallanceInstaller Bin/Player.ini LICENSE.txt Ballance.png uninstall.sh; do
+          test -e "$target/$file" || { echo "Setup did not install $file"; exit 1; }
+        done
+        test ! -e "$target/README.txt" || { echo "Setup must not install README.txt"; exit 1; }
+        test -f "$icon" || { echo "Setup did not install the icon"; exit 1; }
+        grep -qxF "Exec=\"$target/Bin/Player\"" "$entry" || { echo "Unexpected desktop entry:"; cat "$entry"; exit 1; }
+        if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
+        "$target/Bin/BallanceInstaller" --check | grep "^Ballance Installer" >/dev/null
+        # An update keeps the player's settings.
+        echo "; kept" >> "$target/Bin/Player.ini"
+        "$setup" --prefix "$target" --no-game-data
+        grep -qxF "; kept" "$target/Bin/Player.ini" || { echo "Update replaced Player.ini"; exit 1; }
+        "$target/uninstall.sh" < /dev/null
+        test ! -e "$target/Bin/Player" && test ! -e "$entry" && test ! -e "$icon" || { echo "Uninstall left the runtime or its menu entry behind"; exit 1; }
+        test -f "$target/Bin/Player.ini" || { echo "Uninstall removed the settings without being asked"; exit 1; }
+        "$setup" --prefix "$target" --no-game-data
+        "$target/uninstall.sh" --all
+        test ! -e "$target" || { echo "Uninstall --all left files behind:"; find "$target"; exit 1; }
+
     - name: Import Developer ID and validate Apple credentials
       id: signing
       if: env.SIGN_MACOS == 'true'

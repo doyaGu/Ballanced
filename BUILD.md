@@ -121,7 +121,12 @@ to `Bin`. A static Windows package also yields
 installed: a per-user setup with a Start menu shortcut and an uninstaller that
 copies the game data with `BallanceInstaller`. Configure with
 `-DBALLANCE_REQUIRE_SETUP=ON` to fail instead of skipping it without NSIS, as
-releases do. A `.dmg` holds only `Ballance.app`, which carries the runtime,
+releases do. A static Linux package also yields
+`dist/Ballance-<version>-<platform>-setup.run`, a self-extracting shell script
+that installs the package for the current user into `~/.local/share/Ballance`,
+adds an application menu entry and an `uninstall.sh`, and copies the game data
+with `BallanceInstaller`; it needs nothing beyond CMake to build. A `.dmg`
+holds only `Ballance.app`, which carries the runtime,
 `LICENSE.txt` and `VERSION.txt`, and `Ballance Installer.app`, which copies the
 player's original game data to `~/Library/Application Support/Ballance/Game`.
 Game assets from `BALLANCE_ASSETS_ROOT` are left out, and the package is

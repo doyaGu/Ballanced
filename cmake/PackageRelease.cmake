@@ -22,6 +22,8 @@
 # A static Windows package also yields Ballance-<version>-<platform>-setup.exe,
 # which NSIS builds from the package folder: a per-user setup that copies the
 # original game's data. Without NSIS it is skipped, unless REQUIRE_SETUP is ON.
+# A static Linux package likewise yields Ballance-<version>-<platform>-setup.run,
+# a self-extracting shell script that installs into ~/.local/share/Ballance.
 #
 # Game assets that a local build staged are left out of every package.
 cmake_minimum_required(VERSION 3.25)
@@ -262,6 +264,37 @@ else ()
     endif ()
 endif ()
 message(STATUS "[Package] Wrote ${archive}")
+
+if (PLATFORM MATCHES "^linux-(.+)$" AND VARIANT STREQUAL "static")
+    # ARCH, MACHINES (uname -m values) and SETUP_NAME fill in BallanceSetup.sh.in.
+    set(ARCH "${CMAKE_MATCH_1}")
+    if (ARCH STREQUAL "x64")
+        set(MACHINES "x86_64|amd64")
+    elseif (ARCH STREQUAL "arm64")
+        set(MACHINES "aarch64|arm64")
+    else ()
+        message(FATAL_ERROR "No Linux setup for ${PLATFORM}")
+    endif ()
+    set(SETUP_NAME "Ballance-${VERSION}-${PLATFORM}-setup.run")
+    set(setup "${DIST_DIR}/${SETUP_NAME}")
+    set(setup_work "${WORK_DIR}/setup")
+    set(executable OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    # The payload is the package without README.txt, plus the menu icon and uninstall.sh.
+    file(REMOVE_RECURSE "${setup_work}")
+    file(COPY "${package}/" DESTINATION "${setup_work}/payload" PATTERN README.txt EXCLUDE)
+    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/Ballance.png" "${setup_work}/payload/Ballance.png")
+    file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/BallanceUninstall.sh" "${setup_work}/payload/uninstall.sh")
+    file(CHMOD "${setup_work}/payload/uninstall.sh" PERMISSIONS ${executable})
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf "${setup_work}/payload.tar.gz" .
+            WORKING_DIRECTORY "${setup_work}/payload" COMMAND_ERROR_IS_FATAL ANY)
+    # The script ends with its payload marker line; the archive follows it.
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.sh.in" "${setup_work}/setup.sh" @ONLY)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${setup_work}/setup.sh" "${setup_work}/payload.tar.gz"
+            OUTPUT_FILE "${setup}" COMMAND_ERROR_IS_FATAL ANY)
+    file(CHMOD "${setup}" PERMISSIONS ${executable})
+    file(REMOVE_RECURSE "${setup_work}")
+    message(STATUS "[Package] Wrote ${setup}")
+endif ()
 
 if (PLATFORM MATCHES "^windows-(.+)$" AND VARIANT STREQUAL "static")
     set(setup_arch "${CMAKE_MATCH_1}")
