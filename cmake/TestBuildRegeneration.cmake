@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
 foreach (required TEST_SOURCE_DIR TEST_BINARY_DIR TEST_GENERATOR)
     if (NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
@@ -13,7 +13,7 @@ set(test_build "${test_root}/build")
 file(MAKE_DIRECTORY "${test_source}")
 file(TO_CMAKE_PATH "${TEST_SOURCE_DIR}/cmake/BallanceProject.cmake" policy_path)
 file(WRITE "${test_source}/CMakeLists.txt"
-        "cmake_minimum_required(VERSION 3.21)\n"
+        "cmake_minimum_required(VERSION 3.25)\n"
         "project(RegenerationCheck NONE)\n"
         "include(\"${policy_path}\")\n")
 

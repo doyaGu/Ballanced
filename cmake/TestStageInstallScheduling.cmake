@@ -1,10 +1,10 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
 set(fixture "${TEST_BINARY_DIR}/tests/stage-install-scheduling")
 file(REMOVE_RECURSE "${fixture}")
 file(MAKE_DIRECTORY "${fixture}/source")
 file(TO_CMAKE_PATH "${TEST_SOURCE_DIR}/cmake" module_dir)
-file(WRITE "${fixture}/source/CMakeLists.txt" "cmake_minimum_required(VERSION 3.21)\nproject(StageScheduling NONE)\nlist(PREPEND CMAKE_MODULE_PATH \"${module_dir}\")\n")
+file(WRITE "${fixture}/source/CMakeLists.txt" "cmake_minimum_required(VERSION 3.25)\nproject(StageScheduling NONE)\nlist(PREPEND CMAKE_MODULE_PATH \"${module_dir}\")\n")
 file(APPEND "${fixture}/source/CMakeLists.txt" [=[
 set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/stage")
 set(BALLANCE_TEST_CONFIG Release)
