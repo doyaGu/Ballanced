@@ -65,7 +65,7 @@ class PlayerSessionTest(unittest.TestCase):
         self.assertFalse((self.session / "base.cmo").samefile(self.stage / "base.cmo"))
         self.assertEqual((self.session / "Player.ini").read_text(), "[Graphics]\nWidth=640\n")
 
-    def test_manual_session_writes_only_its_private_save(self):
+    def launch_manual_sessions(self, count):
         manual = load_tool("player_ff_jit_manual")
         arguments = SimpleNamespace(player=self.player, binaries=self.binaries,
                                     stage=self.stage, out=self.output)
@@ -74,8 +74,12 @@ class PlayerSessionTest(unittest.TestCase):
         subprocess.run([sys.executable, "-B", str(self.output / "launch.py"), "--help"],
                        cwd=self.output, check=True, capture_output=True, text=True)
 
+        sessions = []
+
         def player_run(command, **kwargs):
             self.emulate_game_save(command)
+            self.assert_isolated()
+            sessions.append(self.session)
             kwargs["stdout"].write("FFJIT_STATS ready=1 compile_failed=0 vertex_failed=0 pipeline_failed=0\n")
             return SimpleNamespace(returncode=0)
 
@@ -88,8 +92,25 @@ class PlayerSessionTest(unittest.TestCase):
         with patch.object(manual, "__file__", str(self.output / "launch.py")), \
              patch.object(manual.subprocess, "run", side_effect=run), \
              contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(manual.play(SimpleNamespace(driver="vulkan", mode="on")), 0)
-        self.assert_isolated()
+            for _ in range(count):
+                self.assertEqual(manual.play(SimpleNamespace(driver="vulkan", mode="on")), 0)
+        return sessions
+
+    def test_manual_session_writes_only_its_private_save(self):
+        self.launch_manual_sessions(1)
+
+    def test_manual_sessions_keep_separate_saves_with_missing_optional_assets(self):
+        self.output = self.root / "acceptance with spaces & output"
+        for name in ("Sounds", "Sounds_low"):
+            (self.stage / name / "asset").unlink()
+            (self.stage / name).rmdir()
+
+        first, second = self.launch_manual_sessions(2)
+        self.assertNotEqual(first, second)
+        self.assertFalse((first / "base.cmo").samefile(second / "base.cmo"))
+        (first / "Database.tdb").write_bytes(b"first session save")
+        self.assertEqual((second / "Database.tdb").read_bytes(), b"updated private save")
+        self.assertFalse({"Sounds", "Sounds_low"} & {entry.name for entry in second.iterdir()})
 
     def test_authored_smoke_writes_only_its_private_save(self):
         smoke = load_tool("player_ff_jit_smoke")
