@@ -276,10 +276,19 @@ if (NOT VARIANT STREQUAL "modular")
 endif ()
 set(setup_base "Ballance-${VERSION}-${PLATFORM}-setup")
 
+# Copies the package into the payload of the Windows and Linux setups, without
+# README.txt: a setup explains itself.
+function(copy_setup_payload package payload)
+    file(REMOVE_RECURSE "${payload}")
+    file(COPY "${package}/" DESTINATION "${payload}")
+    file(REMOVE "${payload}/README.txt")
+endfunction()
+
 # Writes the installed-files.txt of the Windows and Linux setups: every file
-# below root except README.txt and Bin/Player.ini, then every folder, deepest
-# first and ending in the separator. Updates and uninstalling remove exactly
-# these, so files that players add, such as mods, stay.
+# of the payload except Bin/Player.ini, the player's settings, which a setup
+# installs only once, then every folder, deepest first and ending in the
+# separator. Updates and uninstalling remove exactly these, so the settings and
+# the files that players add, such as mods, stay.
 function(write_installed_files root output separator)
     file(GLOB_RECURSE entries LIST_DIRECTORIES true RELATIVE "${root}" "${root}/*")
     set(files)
@@ -287,7 +296,7 @@ function(write_installed_files root output separator)
     foreach (entry IN LISTS entries)
         if (IS_DIRECTORY "${root}/${entry}" AND NOT IS_SYMLINK "${root}/${entry}")
             list(APPEND folders "${entry}/")
-        elseif (NOT entry MATCHES "^(README\\.txt|Bin/Player\\.ini|installed-files\\.txt)$")
+        elseif (NOT entry MATCHES "^(Bin/Player\\.ini|installed-files\\.txt)$")
             list(APPEND files "${entry}")
         endif ()
     endforeach ()
@@ -320,14 +329,18 @@ if (PLATFORM MATCHES "^windows-(.+)$")
     if (NOT CMAKE_HOST_WIN32)
         set(nsis_env "${CMAKE_COMMAND}" -E env LC_ALL=C.UTF-8)
     endif ()
-    write_installed_files("${package}" "${WORK_DIR}/installed-files.txt" "\\")
+    set(setup_work "${WORK_DIR}/setup")
+    copy_setup_payload("${package}" "${setup_work}/payload")
+    write_installed_files("${setup_work}/payload" "${setup_work}/payload/installed-files.txt" "\\")
+    # The setup installs Bin/Player.ini on its own, only once.
+    file(RENAME "${setup_work}/payload/Bin/Player.ini" "${setup_work}/Player.ini")
     execute_process(COMMAND ${nsis_env} "${makensis}" -V2 -INPUTCHARSET UTF8
-            "-DVERSION=${VERSION}" "-DARCH=${setup_arch}" "-DPACKAGE_DIR=${package}"
-            "-DFILE_LIST=${WORK_DIR}/installed-files.txt" "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
+            "-DVERSION=${VERSION}" "-DARCH=${setup_arch}" "-DPAYLOAD_DIR=${setup_work}/payload"
+            "-DSETTINGS=${setup_work}/Player.ini" "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
             "-DHOMEPAGE=${HOMEPAGE}"
             "${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.nsi"
             RESULT_VARIABLE result)
-    file(REMOVE "${WORK_DIR}/installed-files.txt")
+    file(REMOVE_RECURSE "${setup_work}")
     if (NOT result EQUAL 0 OR NOT EXISTS "${setup}")
         message(FATAL_ERROR "NSIS failed to build ${setup}")
     endif ()
@@ -350,10 +363,10 @@ elseif (PLATFORM MATCHES "^linux-(.+)$")
     set(setup "${DIST_DIR}/${SETUP_NAME}")
     set(setup_work "${WORK_DIR}/setup")
     set(executable OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-    # The payload is the package without README.txt, plus the menu icon,
-    # uninstall.sh and the list of the files it installs.
+    # The payload also holds the menu icon, uninstall.sh and the list of the
+    # files it installs.
     file(REMOVE_RECURSE "${setup_work}")
-    file(COPY "${package}/" DESTINATION "${setup_work}/payload" PATTERN README.txt EXCLUDE)
+    copy_setup_payload("${package}" "${setup_work}/payload")
     file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/Ballance.png" "${setup_work}/payload/Ballance.png")
     file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/BallanceUninstall.sh" "${setup_work}/payload/uninstall.sh")
     file(CHMOD "${setup_work}/payload/uninstall.sh" PERMISSIONS ${executable})

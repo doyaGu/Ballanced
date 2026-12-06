@@ -3,16 +3,17 @@
 ; Bin\Installer.exe.
 ;
 ;   makensis -INPUTCHARSET UTF8 -DVERSION=<x.y.z> -DARCH=x86|x64|arm64
-;            -DPACKAGE_DIR=<package folder> -DFILE_LIST=<installed-files.txt>
+;            -DPAYLOAD_DIR=<folder> -DSETTINGS=<Player.ini>
 ;            -DOUTFILE=<setup.exe> -DICON=<icon> -DHOMEPAGE=<url> BallanceSetup.nsi
 ;
-; FILE_LIST names every file of the package folder except README.txt and
-; Bin\Player.ini, then its folders, deepest first and ending in a backslash.
-; It is installed as installed-files.txt: updates and the uninstaller remove
-; exactly these files, so mods that players add to the folders stay.
+; PAYLOAD_DIR holds the files to install and installed-files.txt, which names
+; them, then their folders, deepest first and ending in a backslash: updates
+; and the uninstaller remove exactly these files, so mods that players add to
+; the folders stay. SETTINGS is the default Bin\Player.ini, which holds the
+; player's settings and is installed only once.
 
-!ifndef VERSION | ARCH | PACKAGE_DIR | FILE_LIST | OUTFILE | ICON | HOMEPAGE
-    !error "VERSION, ARCH, PACKAGE_DIR, FILE_LIST, OUTFILE, ICON and HOMEPAGE are required"
+!ifndef VERSION | ARCH | PAYLOAD_DIR | SETTINGS | OUTFILE | ICON | HOMEPAGE
+    !error "VERSION, ARCH, PAYLOAD_DIR, SETTINGS, OUTFILE, ICON and HOMEPAGE are required"
 !endif
 
 Unicode true
@@ -46,7 +47,7 @@ Var GameDir
 !define MUI_ABORTWARNING
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "${PACKAGE_DIR}/LICENSE.txt"
+!insertmacro MUI_PAGE_LICENSE "${PAYLOAD_DIR}/LICENSE.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; The folder of the original game, which the game data is copied from.
@@ -164,11 +165,10 @@ Section "Ballance"
 
     ; Replace the files of an earlier version; settings, game data and mods stay.
     Call RemoveInstalledFiles
-    File /r /x README.txt /x Player.ini "${PACKAGE_DIR}/*"
-    File "/oname=installed-files.txt" "${FILE_LIST}"
+    File /r "${PAYLOAD_DIR}/*"
     ; Player.ini holds the player's settings: install it only once.
     SetOverwrite off
-    File "/oname=Bin\Player.ini" "${PACKAGE_DIR}/Bin/Player.ini"
+    File "/oname=Bin\Player.ini" "${SETTINGS}"
     SetOverwrite on
 
     ; An update keeps the game data that is already installed, which holds the
