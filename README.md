@@ -34,9 +34,11 @@ added stay.
   uninstalled.
 - **macOS**: open `Ballance-<version>-macos-<arch>-setup.pkg`. It puts Ballance
   and Ballance Installer into Applications and copies the game data to
-  `~/Library/Application Support/Ballance/Game`. To remove Ballance, move both
-  apps to the Trash; the game data, scores and settings stay in
-  `~/Library/Application Support/Ballance`.
+  `~/Library/Application Support/Ballance/Game`. Mods such as BML+ install
+  their engine modules into that folder's `Managers` and `BuildingBlocks`,
+  which Ballance loads after its own, so the app stays unchanged. To remove
+  Ballance, move both apps to the Trash; the game data, scores and settings
+  stay in `~/Library/Application Support/Ballance`.
 - **Linux**: run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal.
   It installs Ballance for your user account into `~/.local/share/Ballance`
   without root and adds it to the application menu; pass `--game-data <folder>`
