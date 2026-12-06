@@ -71,6 +71,14 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Hardened Runtime"):
                 signing.verify_signatures(self.folder, "ABCDEFGHIJ")
 
+    def test_game_without_library_validation_entitlement_is_rejected(self):
+        details = f"Executable={self.player}\nTeamIdentifier=ABCDEFGHIJ\nAuthority=Developer ID Application: Test\nTimestamp=now\nflags=0x10000(runtime)\n"
+        def command(args, **kwargs):
+            return subprocess.CompletedProcess([], 0, "<plist><dict/></plist>" if "--entitlements" in args else "", details)
+        with patch.object(signing, "run", side_effect=command):
+            with self.assertRaisesRegex(RuntimeError, "mod libraries"):
+                signing.verify_signatures(self.folder, "ABCDEFGHIJ")
+
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
         self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 21)
@@ -214,6 +222,9 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual([args[-1] for args in signed], [self.folder / "Ballance Installer.app", library, self.app])
         self.assertNotIn("runtime", signed[1])
         self.assertIn("runtime", signed[2])
+        self.assertNotIn("--entitlements", signed[0])
+        entitlements = signed[2][signed[2].index("--entitlements") + 1]
+        self.assertIn(signing.LIBRARY_VALIDATION, entitlements.read_text())
 
     def test_existing_release_is_updated_and_uploads_are_verified(self):
         dist = self.packages()

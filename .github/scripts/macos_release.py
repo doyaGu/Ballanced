@@ -29,6 +29,9 @@ REQUIRED_SECRETS = (
 INSTALLER_SECRETS = ("MACOS_INSTALLER_CERTIFICATE_P12_BASE64", "MACOS_INSTALLER_CERTIFICATE_PASSWORD")
 SOURCE_DIR = Path(__file__).resolve().parents[2]
 APPS = {"Ballance.app": "Player", "Ballance Installer.app": "Installer"}
+# The game loads mod libraries signed by other developers.
+ENTITLEMENTS = {"Ballance.app": SOURCE_DIR / "cmake/package/Ballance.entitlements"}
+LIBRARY_VALIDATION = "com.apple.security.cs.disable-library-validation"
 MACHO_MAGIC = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
@@ -153,6 +156,10 @@ def verify_signatures(folder, team):
             flags = re.search(r"flags=0x([0-9a-fA-F]+)", details)
             if binary == app and (not flags or not int(flags[1], 16) & 0x10000):
                 raise RuntimeError(f"{app.name} must enable Hardened Runtime")
+        if app.name in ENTITLEMENTS:
+            entitlements = run(["codesign", "--display", "--entitlements", "-", "--xml", app]).stdout
+            if LIBRARY_VALIDATION not in entitlements:
+                raise RuntimeError(f"{app.name} must allow mod libraries ({LIBRARY_VALIDATION})")
         run(["codesign", "--verify", "--deep", "--strict", app])
 
 
@@ -166,7 +173,8 @@ def sign_folder(folder, work):
         args = ["codesign", "--force", "--timestamp", "--sign", state["identity"], "--keychain", state["keychain"]]
         for library in libraries:
             run([*args, library])
-        run([*args, "--options", "runtime", app])
+        entitlements = ["--entitlements", ENTITLEMENTS[app.name]] if app.name in ENTITLEMENTS else []
+        run([*args, "--options", "runtime", *entitlements, app])
         count += len(libraries) + 1
     verify_signatures(folder, state["team"])
     print(f"Verified Developer ID signatures on {count} Mach-O files in {len(APPS)} apps")

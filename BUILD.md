@@ -122,6 +122,8 @@ and publishes them with `SHA256SUMS.txt` and a download table as a draft release
 When the secrets below are configured, the tag release signs both apps and every
 bundled Mach-O library with Developer ID, enables Hardened Runtime for both apps,
 submits each disk image to Apple and staples the accepted notarization ticket.
+Ballance.app is signed with `cmake/package/Ballance.entitlements`, which lets it
+load the mod libraries, such as BML+, that other developers sign.
 With the optional installer certificate below, the release also signs each macOS
 setup package with Developer ID Installer, notarizes it and checks it with
 Gatekeeper; without it the setups are unsigned, and the release notes say how to
