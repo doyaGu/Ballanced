@@ -165,7 +165,9 @@ Section "Ballance"
 
     ; Replace the files of an earlier version; settings, game data and mods stay.
     Call RemoveInstalledFiles
-    File /r "${PAYLOAD_DIR}/*"
+    !cd "${PAYLOAD_DIR}"
+    File /r "*"
+    !cd "${__FILEDIR__}"
     ; Player.ini holds the player's settings: install it only once.
     SetOverwrite off
     File "/oname=Bin\Player.ini" "${SETTINGS}"

@@ -334,9 +334,11 @@ if (PLATFORM MATCHES "^windows-(.+)$")
     write_installed_files("${setup_work}/payload" "${setup_work}/payload/installed-files.txt" "\\")
     # The setup installs Bin/Player.ini on its own, only once.
     file(RENAME "${setup_work}/payload/Bin/Player.ini" "${setup_work}/Player.ini")
+    set(setup_settings "${setup_work}/Player.ini")
+    cmake_path(NATIVE_PATH setup_settings native_setup_settings)
     execute_process(COMMAND ${nsis_env} "${makensis}" -V2 -INPUTCHARSET UTF8
             "-DVERSION=${VERSION}" "-DARCH=${setup_arch}" "-DPAYLOAD_DIR=${setup_work}/payload"
-            "-DSETTINGS=${setup_work}/Player.ini" "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
+            "-DSETTINGS=${native_setup_settings}" "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
             "-DHOMEPAGE=${HOMEPAGE}"
             "${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.nsi"
             RESULT_VARIABLE result)
