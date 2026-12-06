@@ -11,6 +11,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import secrets
 import shlex
@@ -158,7 +159,11 @@ def verify_signatures(folder, team):
                 raise RuntimeError(f"{app.name} must enable Hardened Runtime")
         if app.name in ENTITLEMENTS:
             entitlements = run(["codesign", "--display", "--entitlements", "-", "--xml", app]).stdout
-            if LIBRARY_VALIDATION not in entitlements:
+            try:
+                granted = plistlib.loads(entitlements.encode()).get(LIBRARY_VALIDATION) is True
+            except (plistlib.InvalidFileException, ValueError, AttributeError):
+                granted = False
+            if not granted:
                 raise RuntimeError(f"{app.name} must allow mod libraries ({LIBRARY_VALIDATION})")
         run(["codesign", "--verify", "--deep", "--strict", app])
 

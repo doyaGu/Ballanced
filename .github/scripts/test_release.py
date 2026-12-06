@@ -71,13 +71,22 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Hardened Runtime"):
                 signing.verify_signatures(self.folder, "ABCDEFGHIJ")
 
-    def test_game_without_library_validation_entitlement_is_rejected(self):
+    def verify_with_entitlements(self, entitlements):
         details = f"Executable={self.player}\nTeamIdentifier=ABCDEFGHIJ\nAuthority=Developer ID Application: Test\nTimestamp=now\nflags=0x10000(runtime)\n"
         def command(args, **kwargs):
-            return subprocess.CompletedProcess([], 0, "<plist><dict/></plist>" if "--entitlements" in args else "", details)
+            return subprocess.CompletedProcess([], 0, entitlements if "--entitlements" in args else "", details)
         with patch.object(signing, "run", side_effect=command):
-            with self.assertRaisesRegex(RuntimeError, "mod libraries"):
-                signing.verify_signatures(self.folder, "ABCDEFGHIJ")
+            signing.verify_signatures(self.folder, "ABCDEFGHIJ")
+
+    def test_game_without_library_validation_entitlement_is_rejected(self):
+        for entitlements in ("<plist><dict/></plist>", "",
+                             f"<plist><dict><key>{signing.LIBRARY_VALIDATION}</key><false/></dict></plist>"):
+            with self.subTest(entitlements=entitlements):
+                with self.assertRaisesRegex(RuntimeError, "mod libraries"):
+                    self.verify_with_entitlements(entitlements)
+
+    def test_game_that_allows_mod_libraries_is_accepted(self):
+        self.verify_with_entitlements(f"<plist><dict><key>{signing.LIBRARY_VALIDATION}</key><true/></dict></plist>")
 
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
