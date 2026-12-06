@@ -14,7 +14,7 @@ Download the latest release:
 
 Each platform has a setup and two packages, `Ballance-<version>-<platform>-modular`
 and `-static`. To play, take the setup, which installs the **modular** variant:
-its engine modules are separate files that mods such as BML+ add to or replace.
+its engine modules are separate files, so mods such as BML+ can add their own.
 The modular package is the same runtime to unpack yourself. The **static**
 package builds the engine into the player, with the fewest files, but mods that
 add engine modules do not work with it. The release page has a table of which
@@ -36,9 +36,11 @@ added stay.
   and Ballance Installer into Applications and copies the game data to
   `~/Library/Application Support/Ballance/Game`. Mods such as BML+ install
   their engine modules into that folder's `Managers` and `BuildingBlocks`,
-  which Ballance loads after its own, so the app stays unchanged. To remove
-  Ballance, move both apps to the Trash; the game data, scores and settings
-  stay in `~/Library/Application Support/Ballance`.
+  which Ballance loads after its own, so the app stays unchanged. A mod
+  therefore cannot replace a module that the app already has: the app's
+  version stays in use. To remove Ballance, move both apps to the Trash; the
+  game data, scores and settings stay in
+  `~/Library/Application Support/Ballance`.
 - **Linux**: run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal.
   It installs Ballance for your user account into `~/.local/share/Ballance`
   without root and adds it to the application menu; pass `--game-data <folder>`
