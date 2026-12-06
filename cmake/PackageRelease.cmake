@@ -11,7 +11,7 @@
 #
 # A zip or tar.gz package is one folder, Ballance-<version>-<platform>-<variant>,
 # holding the runtime, README.txt, LICENSE.txt and VERSION.txt. Players run
-# Bin/BallanceInstaller to copy the original game's data next to Bin.
+# Bin/Installer to copy the original game's data next to Bin.
 #
 # A dmg holds exactly Ballance.app and Ballance Installer.app. The game app
 # carries the runtime, LICENSE.txt and VERSION.txt; the installer copies the
@@ -19,8 +19,9 @@
 # WORK_DIR/<name> keeps the volume's folder, which release signing works on
 # before it rebuilds the disk image and the setup.
 #
-# The static variant also yields Ballance-<version>-<platform>-setup, which
-# installs the package and copies the original game's data:
+# The modular variant, which mods need, also yields
+# Ballance-<version>-<platform>-setup, which installs the package and copies the
+# original game's data:
 #   .exe  Windows: a per-user setup that NSIS builds from the package folder;
 #         without NSIS it is skipped, unless REQUIRE_SETUP is ON.
 #   .pkg  macOS: installs both apps into /Applications (CreateMacOSSetup.cmake).
@@ -90,8 +91,8 @@ if (FORMAT STREQUAL "dmg")
 elseif (PLATFORM MATCHES "^windows-")
     set(PLAYER_COMMAND_EN "double-click Bin\\Player.exe")
     set(PLAYER_COMMAND_ZH "双击 Bin\\Player.exe")
-    set(INSTALLER_COMMAND_EN "double-click Bin\\BallanceInstaller.exe")
-    set(INSTALLER_COMMAND_ZH "双击 Bin\\BallanceInstaller.exe")
+    set(INSTALLER_COMMAND_EN "double-click Bin\\Installer.exe")
+    set(INSTALLER_COMMAND_ZH "双击 Bin\\Installer.exe")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like, for example to your Desktop.")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置，例如桌面。")
     set(PLATFORM_NOTES_EN "")
@@ -99,8 +100,8 @@ elseif (PLATFORM MATCHES "^windows-")
 else ()
     set(PLAYER_COMMAND_EN "run ./Bin/Player from this folder")
     set(PLAYER_COMMAND_ZH "在本文件夹运行 ./Bin/Player")
-    set(INSTALLER_COMMAND_EN "run ./Bin/BallanceInstaller from this folder")
-    set(INSTALLER_COMMAND_ZH "在本文件夹运行 ./Bin/BallanceInstaller")
+    set(INSTALLER_COMMAND_EN "run ./Bin/Installer from this folder")
+    set(INSTALLER_COMMAND_ZH "在本文件夹运行 ./Bin/Installer")
     set(STEP_UNPACK_EN "Unpack this archive anywhere you like:
        tar -xzf ${name}.tar.gz")
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置：
@@ -108,12 +109,12 @@ else ()
     set(PLATFORM_NOTES_EN "
    The player needs a desktop with Vulkan graphics drivers. If the installer
    cannot open a folder dialog, give it the folder instead:
-       ./Bin/BallanceInstaller /path/to/Ballance
+       ./Bin/Installer /path/to/Ballance
 ")
     set(PLATFORM_NOTES_ZH "
    运行需要桌面环境和 Vulkan 显卡驱动。如果安装程序打不开选择文件夹的窗口，
    可以直接把文件夹作为参数传给它：
-       ./Bin/BallanceInstaller /path/to/Ballance
+       ./Bin/Installer /path/to/Ballance
 ")
 endif ()
 # Only the modular variant ships the engine module folders.
@@ -194,6 +195,8 @@ else ()
     message(FATAL_ERROR "Staged runtime has no engine manifest: ${engine_manifest}")
 endif ()
 file(WRITE "${package}/VERSION.txt" "${version_text}")
+# VERSION.txt now carries what players and bug reports need from the manifest.
+file(REMOVE "${engine_manifest}")
 
 set(static OFF)
 if (VARIANT STREQUAL "static")
@@ -229,7 +232,7 @@ if (FORMAT STREQUAL "dmg")
     endif ()
     file(MAKE_DIRECTORY "${volume}")
     # The installer becomes an app of its own; Ballance.app leaves it out.
-    execute_process(COMMAND "${CMAKE_COMMAND}" "-DINSTALLER_EXECUTABLE=${package}/Bin/BallanceInstaller"
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DINSTALLER_EXECUTABLE=${package}/Bin/Installer"
             "-DSDL3_LIBRARY=${package}/Bin/libSDL3.0.dylib"
             "-DAPP_OUTPUT=${volume}/Ballance Installer.app" ${app_args} ${installer_id_arg}
             -P "${CMAKE_CURRENT_LIST_DIR}/CreateMacOSInstaller.cmake"
@@ -267,11 +270,37 @@ else ()
 endif ()
 message(STATUS "[Package] Wrote ${archive}")
 
-# The static variant's setup, described at the top.
-if (NOT VARIANT STREQUAL "static")
+# The modular variant's setup, described at the top.
+if (NOT VARIANT STREQUAL "modular")
     return()
 endif ()
 set(setup_base "Ballance-${VERSION}-${PLATFORM}-setup")
+
+# Writes the installed-files.txt of the Windows and Linux setups: every file
+# below root except README.txt and Bin/Player.ini, then every folder, deepest
+# first and ending in the separator. Updates and uninstalling remove exactly
+# these, so files that players add, such as mods, stay.
+function(write_installed_files root output separator)
+    file(GLOB_RECURSE entries LIST_DIRECTORIES true RELATIVE "${root}" "${root}/*")
+    set(files)
+    set(folders)
+    foreach (entry IN LISTS entries)
+        if (IS_DIRECTORY "${root}/${entry}" AND NOT IS_SYMLINK "${root}/${entry}")
+            list(APPEND folders "${entry}/")
+        elseif (NOT entry MATCHES "^(README\\.txt|Bin/Player\\.ini|installed-files\\.txt)$")
+            list(APPEND files "${entry}")
+        endif ()
+    endforeach ()
+    list(SORT files)
+    list(SORT folders)
+    list(REVERSE folders)
+    list(JOIN files "\n" text)
+    list(JOIN folders "\n" folder_text)
+    string(APPEND text "\n${folder_text}\n")
+    string(REPLACE "/" "${separator}" text "${text}")
+    file(WRITE "${output}" "${text}")
+endfunction()
+
 if (PLATFORM MATCHES "^windows-(.+)$")
     set(setup_arch "${CMAKE_MATCH_1}")
     set(setup "${DIST_DIR}/${setup_base}.exe")
@@ -291,12 +320,14 @@ if (PLATFORM MATCHES "^windows-(.+)$")
     if (NOT CMAKE_HOST_WIN32)
         set(nsis_env "${CMAKE_COMMAND}" -E env LC_ALL=C.UTF-8)
     endif ()
+    write_installed_files("${package}" "${WORK_DIR}/installed-files.txt" "\\")
     execute_process(COMMAND ${nsis_env} "${makensis}" -V2 -INPUTCHARSET UTF8
             "-DVERSION=${VERSION}" "-DARCH=${setup_arch}" "-DPACKAGE_DIR=${package}"
-            "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
+            "-DFILE_LIST=${WORK_DIR}/installed-files.txt" "-DOUTFILE=${setup}" "-DICON=${SOURCE_DIR}/Source/Player/src/Player.ico"
             "-DHOMEPAGE=${HOMEPAGE}"
             "${CMAKE_CURRENT_LIST_DIR}/package/BallanceSetup.nsi"
             RESULT_VARIABLE result)
+    file(REMOVE "${WORK_DIR}/installed-files.txt")
     if (NOT result EQUAL 0 OR NOT EXISTS "${setup}")
         message(FATAL_ERROR "NSIS failed to build ${setup}")
     endif ()
@@ -319,12 +350,14 @@ elseif (PLATFORM MATCHES "^linux-(.+)$")
     set(setup "${DIST_DIR}/${SETUP_NAME}")
     set(setup_work "${WORK_DIR}/setup")
     set(executable OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-    # The payload is the package without README.txt, plus the menu icon and uninstall.sh.
+    # The payload is the package without README.txt, plus the menu icon,
+    # uninstall.sh and the list of the files it installs.
     file(REMOVE_RECURSE "${setup_work}")
     file(COPY "${package}/" DESTINATION "${setup_work}/payload" PATTERN README.txt EXCLUDE)
     file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/Ballance.png" "${setup_work}/payload/Ballance.png")
     file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/package/BallanceUninstall.sh" "${setup_work}/payload/uninstall.sh")
     file(CHMOD "${setup_work}/payload/uninstall.sh" PERMISSIONS ${executable})
+    write_installed_files("${setup_work}/payload" "${setup_work}/payload/installed-files.txt" "/")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf "${setup_work}/payload.tar.gz" .
             WORKING_DIRECTORY "${setup_work}/payload" COMMAND_ERROR_IS_FATAL ANY)
     # The script ends with its payload marker line; the archive follows it.

@@ -1,13 +1,18 @@
-; Ballance setup for Windows: installs a static package folder for the current
-; user, without administrator rights, and copies the original game's data with
-; Bin\BallanceInstaller.exe.
+; Ballance setup for Windows: installs a package folder for the current user,
+; without administrator rights, and copies the original game's data with
+; Bin\Installer.exe.
 ;
 ;   makensis -INPUTCHARSET UTF8 -DVERSION=<x.y.z> -DARCH=x86|x64|arm64
-;            -DPACKAGE_DIR=<package folder> -DOUTFILE=<setup.exe>
-;            -DICON=<icon> -DHOMEPAGE=<url> BallanceSetup.nsi
+;            -DPACKAGE_DIR=<package folder> -DFILE_LIST=<installed-files.txt>
+;            -DOUTFILE=<setup.exe> -DICON=<icon> -DHOMEPAGE=<url> BallanceSetup.nsi
+;
+; FILE_LIST names every file of the package folder except README.txt and
+; Bin\Player.ini, then its folders, deepest first and ending in a backslash.
+; It is installed as installed-files.txt: updates and the uninstaller remove
+; exactly these files, so mods that players add to the folders stay.
 
-!ifndef VERSION | ARCH | PACKAGE_DIR | OUTFILE | ICON | HOMEPAGE
-    !error "VERSION, ARCH, PACKAGE_DIR, OUTFILE, ICON and HOMEPAGE are required"
+!ifndef VERSION | ARCH | PACKAGE_DIR | FILE_LIST | OUTFILE | ICON | HOMEPAGE
+    !error "VERSION, ARCH, PACKAGE_DIR, FILE_LIST, OUTFILE, ICON and HOMEPAGE are required"
 !endif
 
 Unicode true
@@ -112,6 +117,43 @@ skip:
     ${EndIf}
 FunctionEnd
 
+; Removes the files and then the empty folders that installed-files.txt lists.
+!macro REMOVE_INSTALLED_FILES un
+Function ${un}RemoveInstalledFiles
+    ClearErrors
+    FileOpen $0 "$INSTDIR\installed-files.txt" r
+    ${IfNot} ${Errors}
+        ${Do}
+            FileRead $0 $1
+            ${If} ${Errors}
+                ${ExitDo}
+            ${EndIf}
+            ${Do}
+                StrCpy $2 $1 1 -1
+                ${If} $2 == "$\r"
+                ${OrIf} $2 == "$\n"
+                    StrCpy $1 $1 -1
+                ${Else}
+                    ${ExitDo}
+                ${EndIf}
+            ${Loop}
+            StrCpy $2 $1 1 -1
+            ${If} $1 == ""
+            ${ElseIf} $2 == "\"
+                StrCpy $1 $1 -1
+                RMDir "$INSTDIR\$1"
+            ${Else}
+                Delete "$INSTDIR\$1"
+            ${EndIf}
+        ${Loop}
+        FileClose $0
+        Delete "$INSTDIR\installed-files.txt"
+    ${EndIf}
+FunctionEnd
+!macroend
+!insertmacro REMOVE_INSTALLED_FILES ""
+!insertmacro REMOVE_INSTALLED_FILES "un."
+
 Function CreateDesktopShortcut
     CreateShortcut "$DESKTOP\Ballance.lnk" "$INSTDIR\Bin\Player.exe"
 FunctionEnd
@@ -120,13 +162,10 @@ Section "Ballance"
     SetShellVarContext current
     SetOutPath "$INSTDIR"
 
-    ; Replace the runtime of an earlier version; settings and game data stay.
-    Delete "$INSTDIR\Bin\*.exe"
-    Delete "$INSTDIR\Bin\*.dll"
-    RMDir /r "$INSTDIR\Fonts"
-    RMDir /r "$INSTDIR\Licenses"
-
+    ; Replace the files of an earlier version; settings, game data and mods stay.
+    Call RemoveInstalledFiles
     File /r /x README.txt /x Player.ini "${PACKAGE_DIR}/*"
+    File "/oname=installed-files.txt" "${FILE_LIST}"
     ; Player.ini holds the player's settings: install it only once.
     SetOverwrite off
     File "/oname=Bin\Player.ini" "${PACKAGE_DIR}/Bin/Player.ini"
@@ -136,7 +175,7 @@ Section "Ballance"
     ${If} $GameDir != ""
     ${AndIf} ${FileExists} "$GameDir\base.cmo"
         DetailPrint "Copying the game data from $GameDir"
-        ExecWait '"$INSTDIR\Bin\BallanceInstaller.exe" "$GameDir"' $0
+        ExecWait '"$INSTDIR\Bin\Installer.exe" "$GameDir"' $0
         ${If} $0 != 0
             MessageBox MB_ICONEXCLAMATION "The game data could not be copied from $GameDir. Ballance offers to install it when it starts." /SD IDOK
         ${EndIf}
@@ -163,14 +202,8 @@ Section "Uninstall"
     Delete "$DESKTOP\Ballance.lnk"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
-    Delete "$INSTDIR\Bin\*.exe"
-    Delete "$INSTDIR\Bin\*.dll"
-    Delete "$INSTDIR\Bin\CK2_3D.ini"
-    Delete "$INSTDIR\Bin\NeMo2-manifest.json"
-    RMDir /r "$INSTDIR\Fonts"
-    RMDir /r "$INSTDIR\Licenses"
-    Delete "$INSTDIR\LICENSE.txt"
-    Delete "$INSTDIR\VERSION.txt"
+    ; Only the files that setup installed: mods that players added stay.
+    Call un.RemoveInstalledFiles
     Delete "$INSTDIR\Uninstall.exe"
 
     ; The game data holds the player's scores; keep it unless asked.

@@ -38,12 +38,14 @@ Settings are stored in Bin/Player.ini and the log in Bin/Player.log. Run the
 player with --help to see the command-line options.
 
 --------------------------------------------------------------------------------
-Static or modular?
+Modular or static?
 --------------------------------------------------------------------------------
 
-static   The engine is built into the player. Fewest files; choose this to play.
 modular  Engine modules are separate files in BuildingBlocks/, Managers/,
-         Plugins/ and RenderEngines/. Choose this for mods or to replace modules.
+         Plugins/ and RenderEngines/, so mods such as BML+ can add to or
+         replace them. Choose this to play.
+static   The engine is built into the player. Fewest files, but mods that add
+         engine modules do not work with it.
 
 This package is the @PACKAGE_VARIANT@ variant.
 
@@ -89,11 +91,11 @@ affiliated with or endorsed by them.
 设置保存在 Bin/Player.ini，日志在 Bin/Player.log。用 --help 参数运行可以查看
 全部命令行选项。
 
-static 与 modular
+modular 与 static
 
-static   引擎编译进了程序本身，文件最少，只是玩游戏选这个。
 modular  引擎模块是 BuildingBlocks/、Managers/、Plugins/、RenderEngines/ 里的
-         独立文件，适合装 Mod 或替换模块。
+         独立文件，BML+ 等 Mod 可以添加或替换它们。玩游戏选这个。
+static   引擎编译进了程序本身，文件最少，但不能使用添加引擎模块的 Mod。
 
 本包是 @PACKAGE_VARIANT@ 版本。
 

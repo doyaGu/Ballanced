@@ -31,6 +31,11 @@ if(NOT DEFINED CHECK_SDL3_RUNTIME)
     set(CHECK_SDL3_RUNTIME ON)
 endif()
 
+# Release packages leave out the engine manifest; VERSION.txt carries it.
+if(NOT DEFINED CHECK_ENGINE_MANIFEST)
+    set(CHECK_ENGINE_MANIFEST ON)
+endif()
+
 function(_require_dir rel)
     if(NOT IS_DIRECTORY "${STAGE_ROOT}/${rel}")
         message(FATAL_ERROR "Missing directory: ${STAGE_ROOT}/${rel}")
@@ -167,7 +172,7 @@ function(_verify_macos_sdl_runtime)
                 "Restage the runtime to relocate SDL3 and its consumers.")
     endif ()
 
-    set(_mach_o_files "${STAGE_ROOT}/Bin/Player" "${STAGE_ROOT}/Bin/BallanceInstaller")
+    set(_mach_o_files "${STAGE_ROOT}/Bin/Player" "${STAGE_ROOT}/Bin/Installer")
     foreach (_directory IN ITEMS Bin RenderEngines Managers Plugins BuildingBlocks)
         file(GLOB _libraries LIST_DIRECTORIES FALSE
                 "${STAGE_ROOT}/${_directory}/*.dylib")
@@ -208,16 +213,20 @@ _forbid_path(include)
 _forbid_path(lib)
 
 _require_exe(Bin/Player)
-_require_exe(Bin/BallanceInstaller)
+_require_exe(Bin/Installer)
 
-# Engine notices and build manifest ship with every runtime.
+# Engine notices ship with every runtime; the stage also has the engine manifest.
 _require_file(Licenses/THIRD_PARTY_NOTICES.txt)
 _require_file(Licenses/NeMo2/LICENSE)
-_require_file(Bin/NeMo2-manifest.json)
-file(READ "${STAGE_ROOT}/Bin/NeMo2-manifest.json" _engine_manifest)
-string(JSON _engine_version ERROR_VARIABLE _engine_manifest_error GET "${_engine_manifest}" version)
-if(_engine_manifest_error OR _engine_version STREQUAL "")
-    message(FATAL_ERROR "Invalid engine manifest: ${STAGE_ROOT}/Bin/NeMo2-manifest.json")
+if(CHECK_ENGINE_MANIFEST)
+    _require_file(Bin/NeMo2-manifest.json)
+    file(READ "${STAGE_ROOT}/Bin/NeMo2-manifest.json" _engine_manifest)
+    string(JSON _engine_version ERROR_VARIABLE _engine_manifest_error GET "${_engine_manifest}" version)
+    if(_engine_manifest_error OR _engine_version STREQUAL "")
+        message(FATAL_ERROR "Invalid engine manifest: ${STAGE_ROOT}/Bin/NeMo2-manifest.json")
+    endif()
+else()
+    _forbid_path(Bin/NeMo2-manifest.json)
 endif()
 
 # Loadable modules are found by directory scans: one unversioned file each,

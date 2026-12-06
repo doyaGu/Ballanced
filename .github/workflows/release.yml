@@ -209,14 +209,14 @@ jobs:
         install-linux-dependencies: true
 
     - name: Install NSIS for the Windows setup
-      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static'
+      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'runtime'
       run: |
         if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and -not (Get-Command makensis -ErrorAction SilentlyContinue)) {
           choco install nsis --no-progress -y
         }
 
     - name: Configure
-      run: cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} ${{ matrix.platform.configure_arguments }} "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT= "-DBALLANCE_PACKAGE_PLATFORM=${{ matrix.platform.name }}" "-DBALLANCE_DIST_DIR=${{ github.workspace }}/dist" ${{ startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static' && '-DBALLANCE_REQUIRE_SETUP=ON' || '' }}
+      run: cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} ${{ matrix.platform.configure_arguments }} "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT= "-DBALLANCE_PACKAGE_PLATFORM=${{ matrix.platform.name }}" "-DBALLANCE_DIST_DIR=${{ github.workspace }}/dist" ${{ startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'runtime' && '-DBALLANCE_REQUIRE_SETUP=ON' || '' }}
 
     - name: Build and package
       run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-package
@@ -225,29 +225,36 @@ jobs:
       run: ctest --test-dir ${{ env.BUILD_DIR }} -C Release --output-on-failure
 
     - name: Test the Windows setup
-      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'static'
+      if: startsWith(matrix.platform.name, 'windows-') && matrix.linkage.name == 'runtime'
       run: |
         $setup = Get-Item "dist/Ballance-*-${{ matrix.platform.name }}-setup.exe"
         $target = Join-Path $env:RUNNER_TEMP "BallanceSetupTest"
         $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ballance"
         $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$target" -Wait -PassThru
         if ($install.ExitCode -ne 0) { throw "Setup failed with exit code $($install.ExitCode)" }
-        foreach ($file in "Bin\Player.exe", "Bin\BallanceInstaller.exe", "Bin\Player.ini", "LICENSE.txt", "Uninstall.exe") {
+        foreach ($file in "Bin\Player.exe", "Bin\Installer.exe", "Bin\Player.ini", "RenderEngines\CK2_3D.dll", "LICENSE.txt", "installed-files.txt", "Uninstall.exe") {
           if (-not (Test-Path (Join-Path $target $file))) { throw "Setup did not install $file" }
         }
         if (Test-Path (Join-Path $target "README.txt")) { throw "Setup must not install README.txt" }
         if (-not (Test-Path $key)) { throw "Setup did not register its uninstaller" }
         $output = Join-Path $env:RUNNER_TEMP "installer-check.txt"
-        $check = Start-Process -FilePath (Join-Path $target "Bin\BallanceInstaller.exe") -ArgumentList "--check" -RedirectStandardOutput $output -Wait -PassThru
-        if ($check.ExitCode -ne 0 -or -not (Get-Content $output -Raw).StartsWith("Ballance Installer")) { throw "Installed BallanceInstaller.exe does not start" }
+        $check = Start-Process -FilePath (Join-Path $target "Bin\Installer.exe") -ArgumentList "--check" -RedirectStandardOutput $output -Wait -PassThru
+        if ($check.ExitCode -ne 0 -or -not (Get-Content $output -Raw).StartsWith("Ballance Installer")) { throw "Installed Installer.exe does not start" }
+        # Updates and uninstalling leave files that players add, such as mods.
+        $mod = Join-Path $target "BuildingBlocks\TestMod.dll"
+        Set-Content -Path $mod -Value "mod"
+        $update = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$target" -Wait -PassThru
+        if ($update.ExitCode -ne 0) { throw "Update failed with exit code $($update.ExitCode)" }
+        if (-not (Test-Path $mod)) { throw "Update removed a mod" }
         # _?= keeps the uninstaller in place so that it runs to completion here.
         $uninstall = Start-Process -FilePath (Join-Path $target "Uninstall.exe") -ArgumentList "/S", "_?=$target" -Wait -PassThru
         if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed with exit code $($uninstall.ExitCode)" }
-        if ((Test-Path (Join-Path $target "Bin\Player.exe")) -or (Test-Path $key)) { throw "Uninstall left the runtime or its registration behind" }
+        if ((Test-Path (Join-Path $target "Bin\Player.exe")) -or (Test-Path (Join-Path $target "RenderEngines\CK2_3D.dll")) -or (Test-Path $key)) { throw "Uninstall left the runtime or its registration behind" }
         if (-not (Test-Path (Join-Path $target "Bin\Player.ini"))) { throw "Uninstall removed the settings without being asked" }
+        if (-not (Test-Path $mod)) { throw "Uninstall removed a mod" }
 
     - name: Test the Linux setup
-      if: startsWith(matrix.platform.name, 'linux-') && matrix.linkage.name == 'static'
+      if: startsWith(matrix.platform.name, 'linux-') && matrix.linkage.name == 'runtime'
       shell: bash
       run: |
         set -euo pipefail
@@ -259,24 +266,28 @@ jobs:
         test -x "$setup"
         "$setup" --help | grep -- --game-data >/dev/null
         "$setup" --prefix "$target" --no-game-data
-        for file in Bin/Player Bin/BallanceInstaller Bin/Player.ini LICENSE.txt Ballance.png uninstall.sh; do
+        for file in Bin/Player Bin/Installer Bin/Player.ini RenderEngines/CK2_3D.so LICENSE.txt Ballance.png uninstall.sh installed-files.txt; do
           test -e "$target/$file" || { echo "Setup did not install $file"; exit 1; }
         done
         test ! -e "$target/README.txt" || { echo "Setup must not install README.txt"; exit 1; }
         test -f "$icon" || { echo "Setup did not install the icon"; exit 1; }
         grep -qxF "Exec=\"$target/Bin/Player\"" "$entry" || { echo "Unexpected desktop entry:"; cat "$entry"; exit 1; }
         if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
-        "$target/Bin/BallanceInstaller" --check | grep "^Ballance Installer" >/dev/null
-        # An update keeps the player's settings.
+        "$target/Bin/Installer" --check | grep "^Ballance Installer" >/dev/null
+        # An update keeps the player's settings and the mods that players add.
         echo "; kept" >> "$target/Bin/Player.ini"
+        echo mod > "$target/BuildingBlocks/TestMod.so"
         "$setup" --prefix "$target" --no-game-data
         grep -qxF "; kept" "$target/Bin/Player.ini" || { echo "Update replaced Player.ini"; exit 1; }
+        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Update removed a mod"; exit 1; }
         "$target/uninstall.sh" < /dev/null
-        test ! -e "$target/Bin/Player" && test ! -e "$entry" && test ! -e "$icon" || { echo "Uninstall left the runtime or its menu entry behind"; exit 1; }
+        test ! -e "$target/Bin/Player" && test ! -e "$target/RenderEngines/CK2_3D.so" && test ! -e "$entry" && test ! -e "$icon" || { echo "Uninstall left the runtime or its menu entry behind"; exit 1; }
         test -f "$target/Bin/Player.ini" || { echo "Uninstall removed the settings without being asked"; exit 1; }
+        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Uninstall removed a mod"; exit 1; }
         "$setup" --prefix "$target" --no-game-data
         "$target/uninstall.sh" --all
-        test ! -e "$target" || { echo "Uninstall --all left files behind:"; find "$target"; exit 1; }
+        left=$(cd "$target" && find . -type f)
+        test "$left" = ./BuildingBlocks/TestMod.so || { echo "Uninstall --all left other files behind:"; echo "$left"; exit 1; }
 
     - name: Import Developer ID and validate Apple credentials
       id: signing
@@ -304,7 +315,7 @@ jobs:
         python3 .github/scripts/macos_release.py verify --work-dir "$RUNNER_TEMP/ballance-signing" --image "$image"
 
     - name: Rebuild the macOS setup from the signed apps
-      if: env.SIGN_MACOS == 'true' && matrix.linkage.name == 'static'
+      if: env.SIGN_MACOS == 'true' && matrix.linkage.name == 'runtime'
       shell: bash
       run: |
         package=$(echo "$BUILD_DIR"/package/Ballance-*)
@@ -313,7 +324,7 @@ jobs:
         python3 .github/scripts/macos_release.py setup-package --work-dir "$RUNNER_TEMP/ballance-signing" --folder "$package" --package "$setup"
 
     - name: Test the macOS setup
-      if: startsWith(matrix.platform.name, 'macos-') && matrix.linkage.name == 'static'
+      if: startsWith(matrix.platform.name, 'macos-') && matrix.linkage.name == 'runtime'
       shell: bash
       run: |
         set -euo pipefail
@@ -329,7 +340,7 @@ jobs:
           codesign --verify --deep --strict "$game"
           codesign --verify --deep --strict "$installer"
         fi
-        "$installer/Contents/MacOS/BallanceInstaller" --check | grep "^Ballance Installer" >/dev/null
+        "$installer/Contents/MacOS/Installer" --check | grep "^Ballance Installer" >/dev/null
         status=0
         "$game/Contents/MacOS/Player" --config "$RUNNER_TEMP/setup-test-Player.ini" --rasterizer release-verification-invalid 2>"$RUNNER_TEMP/setup-test-player.txt" || status=$?
         if [ "$status" != 2 ] || ! grep -q "Invalid rasterizer selection" "$RUNNER_TEMP/setup-test-player.txt"; then

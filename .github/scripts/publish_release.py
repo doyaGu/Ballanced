@@ -1,7 +1,7 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
 Every platform must provide both variants and a setup program built from the
-static variant. The release gets SHA256SUMS.txt and
+modular variant, which mods need. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
 
@@ -93,9 +93,9 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
 
     rows = []
     for platform, (system, label, archive) in PLATFORMS.items():
-        static = (f"{link(packages[(platform, SETUP)])} (setup)<br>"
-                  f"{link(packages[(platform, 'static')])} ({ARCHIVE_LABELS[archive]})")
-        rows.append(f"| {system} {label} | {static} | {link(packages[(platform, 'modular')])} |")
+        modular = (f"{link(packages[(platform, SETUP)])} (setup)<br>"
+                   f"{link(packages[(platform, 'modular')])} ({ARCHIVE_LABELS[archive]})")
+        rows.append(f"| {system} {label} | {modular} | {link(packages[(platform, 'static')])} |")
     if macos_notarized and macos_setup_notarized:
         macos = "The macOS disk images and setups are signed and notarized by Apple."
     else:
@@ -112,16 +112,18 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
         "This release does not contain the original game's data: you need your own copy of Ballance. "
         "The setup for your system installs Ballance, then asks for your Ballance folder and copies the data; "
         "on Linux, run it in a terminal: `sh Ballance-…-setup.run`. In the zip and tar.gz packages, run "
-        "`Bin/BallanceInstaller`; from the macOS disk image, open Ballance Installer.",
+        "`Bin/Installer`; from the macOS disk image, open Ballance Installer.",
         "",
-        "| System | **static** (to play) | modular (for mods) |",
+        "| System | **modular** (recommended) | static (without mods) |",
         "| --- | --- | --- |",
         *rows,
         "",
-        "- **static**: the engine is built into the player. Fewest files. On Windows and Linux, the setup "
-        "installs it for your user account without administrator rights, with a menu entry and an "
-        "uninstaller; on macOS, it installs Ballance and Ballance Installer into Applications.",
-        "- **modular**: engine modules are separate files that mods can add to or replace.",
+        "- **modular**: engine modules are separate files, so mods such as BML+ can add to or replace them. "
+        "On Windows and Linux, the setup installs it for your user account without administrator rights, "
+        "with a menu entry and an uninstaller that leaves your mods in place; on macOS, it installs "
+        "Ballance and Ballance Installer into Applications.",
+        "- **static**: the engine is built into the player, with the fewest files; mods that add engine "
+        "modules do not work with it.",
         "",
         macos,
         "",
@@ -131,8 +133,9 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
         "",
         "本版本不包含原版游戏数据，需要你自己拥有一份原版 Ballance。各系统的安装程序（setup）会先安装 Ballance，"
         "再让你选择原版文件夹并复制数据（Linux 上在终端运行 `sh Ballance-…-setup.run`）；"
-        "zip 和 tar.gz 包请运行 `Bin/BallanceInstaller`；使用 macOS 磁盘映像时请打开其中的 Ballance Installer。"
-        "只是玩游戏请选 **static**（推荐用安装程序）；要装 Mod 或替换引擎模块请选 modular。",
+        "zip 和 tar.gz 包请运行 `Bin/Installer`；使用 macOS 磁盘映像时请打开其中的 Ballance Installer。"
+        "推荐 **modular**（用安装程序安装），它能加载 BML+ 等 Mod；static 把引擎编进了 Player，文件最少，"
+        "但不能使用添加引擎模块的 Mod。",
         "",
     ])
 

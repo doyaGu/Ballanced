@@ -1,7 +1,7 @@
 """Sign, notarize and verify the macOS release packages on a CI runner.
 
 The disk image holds the folder the dist target leaves in <build>/package:
-exactly Ballance.app and Ballance Installer.app. The static release also has a
+exactly Ballance.app and Ballance Installer.app. The modular release also has a
 setup package built from that folder; with a Developer ID Installer
 certificate, it is signed and notarized too.
 """
@@ -28,7 +28,7 @@ REQUIRED_SECRETS = (
 # Optional: without them the setup package is left unsigned.
 INSTALLER_SECRETS = ("MACOS_INSTALLER_CERTIFICATE_P12_BASE64", "MACOS_INSTALLER_CERTIFICATE_PASSWORD")
 SOURCE_DIR = Path(__file__).resolve().parents[2]
-APPS = {"Ballance.app": "Player", "Ballance Installer.app": "BallanceInstaller"}
+APPS = {"Ballance.app": "Player", "Ballance Installer.app": "Installer"}
 MACHO_MAGIC = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
@@ -264,7 +264,7 @@ def verify_image(image, work):
                            "--rasterizer", "release-verification-invalid"], check=False, timeout=30)
             if startup.returncode != 2 or "Invalid rasterizer selection" not in startup.stderr:
                 raise RuntimeError("Quarantined Ballance.app failed startup: " + startup.stdout + startup.stderr)
-            installer = applications / "Ballance Installer.app/Contents/MacOS/BallanceInstaller"
+            installer = applications / "Ballance Installer.app/Contents/MacOS/Installer"
             startup = run([installer, "--check"], check=False, timeout=30)
             if startup.returncode != 0 or not startup.stdout.startswith("Ballance Installer"):
                 raise RuntimeError("Quarantined Ballance Installer.app failed startup: " + startup.stdout + startup.stderr)

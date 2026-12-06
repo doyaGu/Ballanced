@@ -70,7 +70,7 @@ if (DEFINED DISK_IMAGE AND NOT DISK_IMAGE STREQUAL "")
     if (failure STREQUAL "")
         set(installer "${mount}/Ballance Installer.app")
         execute_process(COMMAND codesign --verify --deep --strict "${installer}" RESULT_VARIABLE result)
-        execute_process(COMMAND "${installer}/Contents/MacOS/BallanceInstaller" --check
+        execute_process(COMMAND "${installer}/Contents/MacOS/Installer" --check
                 WORKING_DIRECTORY "/" RESULT_VARIABLE check OUTPUT_VARIABLE output TIMEOUT 15)
         if (NOT result EQUAL 0 OR NOT check EQUAL 0 OR NOT output MATCHES "^Ballance Installer")
             set(failure "Ballance Installer.app failed verification")
@@ -121,7 +121,7 @@ message(STATUS "[Package] Verifying ${PACKAGE_ROOT}")
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DSTAGE_ROOT=${PACKAGE_ROOT}"
         "-DBALLANCE_COMPONENT_MANIFEST=${BALLANCE_COMPONENT_MANIFEST}"
         "-DBALLANCE_BUILD_STATIC=${BALLANCE_BUILD_STATIC}"
-        "-DCHECK_SDL3_RUNTIME=${CHECK_SDL3_RUNTIME}" -DCHECK_ASSETS=OFF
+        "-DCHECK_SDL3_RUNTIME=${CHECK_SDL3_RUNTIME}" -DCHECK_ASSETS=OFF -DCHECK_ENGINE_MANIFEST=OFF
         -P "${CMAKE_CURRENT_LIST_DIR}/VerifyStage.cmake"
         RESULT_VARIABLE result)
 if (NOT result EQUAL 0)

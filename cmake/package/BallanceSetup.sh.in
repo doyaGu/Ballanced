@@ -2,8 +2,8 @@
 # Ballance @VERSION@ setup for Linux (@ARCH@).
 #
 # Installs Ballance for the current user, without root, adds it to the
-# application menu and copies the original game's data with BallanceInstaller.
-# Run it again to update; settings, scores and game data stay.
+# application menu and copies the original game's data with Installer.
+# Run it again to update; settings, scores, game data and added mods stay.
 #
 #   ./@SETUP_NAME@ [--prefix DIR] [--game-data DIR] [--no-game-data]
 #
@@ -54,23 +54,19 @@ trap 'rm -rf "$staging"' EXIT
 tail -n "+$payload_line" "$0" | tar -xzf - -C "$staging" ||
     fail "the setup file is damaged; download it again"
 
-# Replace the runtime of an earlier version; settings and game data stay.
-mkdir -p "$prefix/Bin"
-for item in "$prefix"/Bin/*; do
-    case ${item##*/} in
-        Player.ini|Player.log|"*") ;;
-        *) rm -rf "$item" ;;
-    esac
-done
+# Remove the files of an earlier version, which installed-files.txt lists;
+# settings, game data and mods that players added stay.
+if [ -f "$prefix/installed-files.txt" ]; then
+    while IFS= read -r path; do
+        case $path in
+            */) rmdir "$prefix/${path%/}" 2>/dev/null || : ;;
+            ?*) rm -f "$prefix/$path" ;;
+        esac
+    done < "$prefix/installed-files.txt"
+fi
 # Player.ini holds the player's settings: install it only once.
 [ ! -e "$prefix/Bin/Player.ini" ] || rm -f "$staging/Bin/Player.ini"
-for item in "$staging"/Bin/*; do
-    mv "$item" "$prefix/Bin/"
-done
-for item in Fonts Licenses LICENSE.txt VERSION.txt Ballance.png uninstall.sh; do
-    rm -rf "$prefix/$item"
-    mv "$staging/$item" "$prefix/$item"
-done
+cp -pR "$staging/." "$prefix/"
 
 # Application menu entry. The desktop file names the player by its full path.
 applications=$data_home/applications
@@ -96,7 +92,7 @@ echo "Added Ballance to the application menu"
 
 # Game data from the original game, unless it is installed already.
 if [ -n "$game_data" ]; then
-    "$prefix/Bin/BallanceInstaller" "$game_data" ||
+    "$prefix/Bin/Installer" "$game_data" ||
         echo "The game data could not be copied from $game_data; Ballance asks for it when it starts" >&2
 elif [ -e "$prefix/base.cmo" ]; then
     echo "Keeping the game data that is installed"
@@ -104,10 +100,10 @@ elif [ $ask_game_data -eq 0 ]; then
     echo "Ballance asks for the game data when it starts"
 elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
     # The installer asks for the original Ballance folder and offers to start the game.
-    "$prefix/Bin/BallanceInstaller" || echo "The game data is not installed yet; Ballance asks for it when it starts"
+    "$prefix/Bin/Installer" || echo "The game data is not installed yet; Ballance asks for it when it starts"
 else
     echo "To install the game data, run:"
-    echo "    \"$prefix/Bin/BallanceInstaller\" /path/to/your/original/Ballance"
+    echo "    \"$prefix/Bin/Installer\" /path/to/your/original/Ballance"
 fi
 
 echo "Done. Start Ballance from the application menu, or run \"$prefix/Bin/Player\"."

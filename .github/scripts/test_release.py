@@ -15,12 +15,12 @@ class ReleaseTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.folder = self.root / "package" / "Ballance-1.2.3-macos-arm64-static"
+        self.folder = self.root / "package" / "Ballance-1.2.3-macos-arm64-modular"
         self.app = self.folder / "Ballance.app"
         self.player = self.app / "Contents/MacOS/Player"
         self.player.parent.mkdir(parents=True)
         self.player.write_bytes(b"\xcf\xfa\xed\xfe" + b"fixture")
-        installer = self.folder / "Ballance Installer.app/Contents/MacOS/BallanceInstaller"
+        installer = self.folder / "Ballance Installer.app/Contents/MacOS/Installer"
         installer.parent.mkdir(parents=True)
         installer.write_bytes(b"\xcf\xfa\xed\xfe" + b"fixture")
         self.revision = "a" * 40

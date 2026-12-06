@@ -2,7 +2,7 @@
 # the user's Ballance folder. It ships next to Ballance.app in the disk image
 # and the setup package.
 #
-#   cmake -DINSTALLER_EXECUTABLE=<build>/BallanceInstaller
+#   cmake -DINSTALLER_EXECUTABLE=<build>/Installer
 #         -DSDL3_LIBRARY=<stage>/Bin/libSDL3.0.dylib
 #         -DAPP_OUTPUT=<path/to/Ballance Installer.app>
 #         [-DAPP_BUNDLE_IDENTIFIER=io.github.doyagu.ballance.installer]
@@ -53,7 +53,7 @@ get_filename_component(app_name "${APP_OUTPUT}" NAME_WE)
 get_filename_component(work "${APP_OUTPUT}" DIRECTORY)
 set(work "${work}/.installer.work")
 set(app "${work}/${app_name}.app")
-set(executable "BallanceInstaller")
+set(executable "Installer")
 file(REMOVE_RECURSE "${work}")
 file(MAKE_DIRECTORY "${app}/Contents/MacOS" "${app}/Contents/Frameworks" "${app}/Contents/Resources")
 

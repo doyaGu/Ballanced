@@ -29,7 +29,7 @@ ballance_set_cache_default(BALLANCE_TARGET_ARCH "" STRING
 
 if (WIN32)
     ballance_set_cache_default(BALLANCE_REQUIRE_SETUP OFF BOOL
-            "Fail the static dist target when NSIS cannot build the Windows setup")
+            "Fail the modular dist target when NSIS cannot build the Windows setup")
 endif ()
 
 if (APPLE)

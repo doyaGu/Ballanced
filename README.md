@@ -12,16 +12,21 @@ Download the latest release:
 
 **https://github.com/doyaGu/Ballanced/releases**
 
-Each platform has a setup and two packages, `Ballance-<version>-<platform>-static`
-and `-modular`. To play, take the setup, or the **static** package for a copy
-that you unpack yourself; choose **modular** to use mods that add or replace
-engine modules. The release page has a table of which file to download.
+Each platform has a setup and two packages, `Ballance-<version>-<platform>-modular`
+and `-static`. To play, take the setup, which installs the **modular** variant:
+its engine modules are separate files that mods such as BML+ add to or replace.
+The modular package is the same runtime to unpack yourself. The **static**
+package builds the engine into the player, with the fewest files, but mods that
+add engine modules do not work with it. The release page has a table of which
+file to download.
 
 ### Installation
 
 You need a legal copy of the original Ballance game. Each setup installs
 Ballance, asks for the original game folder and copies its game data; the
-original stays untouched.
+original stays untouched. Run a setup again to update Ballance. Updating and
+uninstalling remove only the files that the setup installed, so the mods you
+added stay.
 
 - **Windows**: run `Ballance-<version>-windows-<arch>-setup.exe`. It installs
   Ballance for your user account without administrator rights. Ballance then
@@ -44,7 +49,7 @@ original stays untouched.
 With a zip on Windows or a `.tar.gz` package on Linux:
 
 1. Unpack the package anywhere outside the original game folder.
-2. Run `Bin\BallanceInstaller.exe` on Windows or `Bin/BallanceInstaller` on
+2. Run `Bin\Installer.exe` on Windows or `Bin/Installer` on
    Linux and choose the original game folder. It copies `3D Entities/`,
    `Sounds/`, `Text/`, `Textures/`, `base.cmo` and `Database.tdb` into the
    package, next to `Bin/`.

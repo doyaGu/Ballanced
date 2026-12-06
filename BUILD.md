@@ -89,14 +89,16 @@ presets and `static` for the `static` presets.
 - `Ballance-<version>-<platform>-<variant>.zip` on Windows and `.tar.gz` on Linux
   unpack into one folder of the same name that holds the runtime, `README.txt`
   (installation steps for players), `LICENSE.txt` and `VERSION.txt` (the
-  Ballance, Player and engine revisions). `Bin/BallanceInstaller` copies the
+  Ballance, Player and engine revisions). `Bin/Installer` copies the
   player's original game data next to `Bin`.
 - `Ballance-<version>-<platform>-<variant>.dmg` on macOS holds only
   `Ballance.app`, which carries the runtime, `LICENSE.txt` and `VERSION.txt`,
   and `Ballance Installer.app`, which copies the player's original game data to
   `~/Library/Application Support/Ballance/Game`.
-- The static variant also yields `Ballance-<version>-<platform>-setup`, which
-  installs the static package and copies the game data with Ballance Installer:
+- The modular variant also yields `Ballance-<version>-<platform>-setup`, which
+  installs the modular package and copies the game data with Ballance Installer.
+  The Windows and Linux setups install `installed-files.txt`, the list of their
+  files, and remove only those when they update or uninstall, so mods stay:
   - `.exe` on Windows, a per-user NSIS setup with a Start menu shortcut and an
     uninstaller. Without NSIS (`makensis`) it is skipped, unless
     `-DBALLANCE_REQUIRE_SETUP=ON` is configured, as releases do.
