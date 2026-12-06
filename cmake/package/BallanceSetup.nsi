@@ -171,8 +171,11 @@ Section "Ballance"
     File "/oname=Bin\Player.ini" "${PACKAGE_DIR}/Bin/Player.ini"
     SetOverwrite on
 
-    ; A silent install takes the game data from the usual place if it is there.
+    ; An update keeps the game data that is already installed, which holds the
+    ; player's scores; a silent install, which skips the game data page, takes
+    ; the game data from the usual place if it is there.
     ${If} $GameDir != ""
+    ${AndIfNot} ${FileExists} "$INSTDIR\base.cmo"
     ${AndIf} ${FileExists} "$GameDir\base.cmo"
         DetailPrint "Copying the game data from $GameDir"
         ExecWait '"$INSTDIR\Bin\Installer.exe" "$GameDir"' $0

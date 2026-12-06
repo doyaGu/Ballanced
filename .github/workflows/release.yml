@@ -243,9 +243,19 @@ jobs:
         # Updates and uninstalling leave files that players add, such as mods.
         $mod = Join-Path $target "BuildingBlocks\TestMod.dll"
         Set-Content -Path $mod -Value "mod"
+        # A silent update keeps the installed game data, which holds the scores,
+        # even with the original game in the place that a silent install uses.
+        $original = Join-Path ${env:ProgramFiles(x86)} "Ballance"
+        New-Item -ItemType Directory -Force -Path $original | Out-Null
+        foreach ($file in "base.cmo", "Database.tdb") {
+          Set-Content -Path (Join-Path $original $file) -Value "original"
+          Set-Content -Path (Join-Path $target $file) -Value "installed"
+        }
         $update = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$target" -Wait -PassThru
         if ($update.ExitCode -ne 0) { throw "Update failed with exit code $($update.ExitCode)" }
         if (-not (Test-Path $mod)) { throw "Update removed a mod" }
+        if ((Get-Content (Join-Path $target "Database.tdb") -Raw).Trim() -ne "installed") { throw "Update replaced the installed game data" }
+        Remove-Item -Recurse -Force $original
         # _?= keeps the uninstaller in place so that it runs to completion here.
         $uninstall = Start-Process -FilePath (Join-Path $target "Uninstall.exe") -ArgumentList "/S", "_?=$target" -Wait -PassThru
         if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed with exit code $($uninstall.ExitCode)" }
