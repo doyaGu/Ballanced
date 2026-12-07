@@ -171,11 +171,20 @@ jobs:
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-    - name: Upload package
+    - name: Upload portable package
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       uses: actions/upload-artifact@v7.0.2
       with:
-        path: dist/Ballance-*
+        path: dist/Ballance-*-${{ matrix.platform.name }}-${{ matrix.linkage.name == 'runtime' && 'modular' || 'static' }}.*
+        archive: false
+        if-no-files-found: error
+        retention-days: 14
+
+    - name: Upload installer
+      if: ${{ matrix.linkage.name == 'runtime' && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        path: dist/Ballance-*-${{ matrix.platform.name }}-setup.*
         archive: false
         if-no-files-found: error
         retention-days: 14
