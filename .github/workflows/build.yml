@@ -7,6 +7,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      run-tests:
+        description: "Run the full test suite for the selected build target"
+        type: boolean
+        default: false
       target:
         description: "Build target"
         required: false
@@ -66,7 +70,7 @@ jobs:
       env:
         BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         TARGET: ${{ inputs.target || 'all' }}
-        MODULES: changed
+        MODULES: ${{ inputs.run-tests && 'all' || 'changed' }}
         GH_TOKEN: ${{ github.token }}
       run: |
         if [ "$GITHUB_EVENT_NAME" = schedule ]; then
@@ -192,7 +196,8 @@ jobs:
   test:
     name: Test nightly build
     needs: [changes, build]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.changes.outputs.test == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.run-tests) && needs.changes.outputs.test == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     uses: ./.github/workflows/test.yml
     with:
       selection: ${{ needs.changes.outputs.selection }}
+      target: ${{ inputs.target || 'all' }}

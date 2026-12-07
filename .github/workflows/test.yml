@@ -8,6 +8,9 @@ on:
         type: string
         required: false
         default: ""
+      target:
+        type: string
+        default: all
   workflow_dispatch:
     inputs:
       modules:
