@@ -126,14 +126,14 @@ architecture. CI extracts the finished tarball, checks the glibc requirements of
 every ELF file, and starts both Player and Installer to verify they load.
 
 The Release workflow builds `Ballance-<version>-linux-<arch>.AppImage` from the
-modular tarball for each architecture. The packer checks the AppDir and the
-embedded launcher against the same ABI baseline. A fresh Ubuntu 24.04 container
-downloads the finished image and exercises Player and Installer through
+modular tarball for each architecture. A fresh Ubuntu 24.04 container downloads
+the tarball and creates the image. It checks the AppDir and launcher against
+the same ABI baseline, then exercises Player and Installer through
 `--appimage-extract-and-run`. For an AppImage-only CI run, choose `linux-appimage`
 when manually dispatching Release.
 
 To package a native tarball locally on Linux, install `squashfs-tools`,
-`desktop-file-utils`, `binutils`, `curl` and Python 3. Use a tarball built with
+`desktop-file-utils`, `binutils`, `curl`, `file` and Python 3. Use a tarball built with
 the release ABI baseline:
 
 ```bash

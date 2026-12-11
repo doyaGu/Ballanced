@@ -13,7 +13,7 @@ Download the latest release:
 **https://github.com/doyaGu/Ballanced/releases**
 
 Each platform has a setup and two packages, `Ballance-<version>-<platform>-modular`
-and `-static`. To play, take the setup, which installs the **modular** variant:
+and `-static`. Linux also has an AppImage. The setup installs the **modular** variant:
 its engine modules are separate files, so mods such as BML+ can add their own.
 The modular package is the same runtime to unpack yourself. The **static**
 package builds the engine into the player, with the fewest files, but mods that

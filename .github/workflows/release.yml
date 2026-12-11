@@ -361,7 +361,7 @@ jobs:
         test "$(getconf GNU_LIBC_VERSION)" = "glibc $LINUX_GLIBC_MAX"
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-          build-essential ca-certificates cmake curl desktop-file-utils gh git ninja-build pkg-config python3 squashfs-tools sudo xz-utils
+          build-essential ca-certificates cmake curl desktop-file-utils gh git ninja-build pkg-config python3 sudo xz-utils
 
     - name: Checkout
       uses: actions/checkout@v7.0.1
@@ -413,10 +413,6 @@ jobs:
           echo "Packaged Player failed startup:"; cat "$unpacked/player-output.txt"; exit 1
         fi
 
-    - name: Build the AppImage
-      if: matrix.linkage == 'runtime'
-      run: bash .github/scripts/package_appimage.sh dist/Ballance-*-linux-*-modular.tar.gz
-
     - name: Test staged layout
       if: inputs.target != 'linux-appimage'
       run: ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
@@ -465,8 +461,8 @@ jobs:
         if-no-files-found: error
         retention-days: 30
 
-  linux-appimage-smoke:
-    name: AppImage startup on Ubuntu 24.04 (${{ matrix.platform.name }})
+  linux-appimage:
+    name: Package and start AppImage on Ubuntu 24.04 (${{ matrix.platform.name }})
     needs: linux-package
     runs-on: ${{ matrix.platform.os }}
     container: ubuntu:24.04
@@ -483,16 +479,19 @@ jobs:
       run:
         shell: bash
     steps:
-    - name: Install runtime tools
+    - name: Install AppImage packaging tools
       run: |
         apt-get update -qq
-        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git libstdc++6
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          binutils ca-certificates curl desktop-file-utils file git libstdc++6 python3 squashfs-tools
 
     - name: Checkout
       uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
-        sparse-checkout: .github/scripts
+        sparse-checkout: |
+          .github/scripts
+          cmake/package
 
     - name: Download package
       uses: actions/download-artifact@v8.0.2
@@ -500,14 +499,23 @@ jobs:
         name: ballance-${{ matrix.platform.name }}-runtime
         path: dist
 
+    - name: Build the AppImage
+      run: bash .github/scripts/package_appimage.sh dist/Ballance-*-linux-*-modular.tar.gz
+
     - name: Start the AppImage and check data paths
-      run: |
-        chmod +x dist/*.AppImage
-        bash .github/scripts/smoke_appimage.sh dist/*.AppImage
+      run: bash .github/scripts/smoke_appimage.sh dist/*.AppImage
+
+    - name: Upload AppImage
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ballance-${{ matrix.platform.name }}-appimage
+        path: dist/*.AppImage
+        if-no-files-found: error
+        retention-days: 30
 
   publish:
     name: Publish draft release
-    needs: [prepare, package, linux-appimage-smoke]
+    needs: [prepare, package, linux-appimage]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
