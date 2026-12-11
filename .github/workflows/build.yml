@@ -128,7 +128,7 @@ jobs:
       id: cache-key
       run: |
         $imageVersion = $env:ImageVersion
-        "prefix=ballance-build-v3-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/BallanceCompiler.cmake', 'cmake/BallanceLinkCache.cmake', 'Source/NeMo2/cmake/NeMo2Compiler.cmake', 'Source/NeMo2/cmake/NeMo2LinkCache.cmake') }}-" >> $env:GITHUB_OUTPUT
+        "prefix=ballance-build-v3-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/BallanceCompiler.cmake', 'cmake/BallanceLinkCache.cmake', 'Source/NeMo2/cmake/NeMo2Compiler.cmake', 'Source/NeMo2/cmake/NeMo2LinkCache.cmake', 'Source/NeMo2/cmake/NeMo2Modules.cmake', 'Source/NeMo2/cmake/NeMo2ModuleDependencies.json') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=test-v2-nemo-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
         "legacy-build=build-v2-nemo-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
 

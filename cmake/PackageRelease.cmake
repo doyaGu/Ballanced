@@ -107,12 +107,12 @@ else ()
     set(STEP_UNPACK_ZH "把压缩包解压到任意位置：
        tar -xzf ${name}.tar.gz")
     set(PLATFORM_NOTES_EN "
-   The player needs a desktop with Vulkan graphics drivers. If the installer
+   The player needs Vulkan or desktop OpenGL 3.3 Core. If the installer
    cannot open a folder dialog, give it the folder instead:
        ./Bin/Installer /path/to/Ballance
 ")
     set(PLATFORM_NOTES_ZH "
-   运行需要桌面环境和 Vulkan 显卡驱动。如果安装程序打不开选择文件夹的窗口，
+   运行需要支持 Vulkan 或桌面 OpenGL 3.3 Core 的显卡驱动。如果安装程序打不开选择文件夹的窗口，
    可以直接把文件夹作为参数传给它：
        ./Bin/Installer /path/to/Ballance
 ")

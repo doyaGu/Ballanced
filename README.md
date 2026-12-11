@@ -20,6 +20,19 @@ package builds the engine into the player, with the fewest files, but mods that
 add engine modules do not work with it. The release page has a table of which
 file to download.
 
+### Graphics support
+
+The Windows, Linux and macOS packages include SDL_GPU and desktop OpenGL.
+New configurations use `--rasterizer auto`. If graphics initialization fails
+before the game loads, Player tries OpenGL once in a new window. You can
+select `--rasterizer opengl` to use a desktop OpenGL 3.3 Core driver directly
+(4.1 Core on macOS). This can work on older GPUs without Vulkan or Direct3D 12.
+The Linux AppImage uses the graphics driver installed on your system.
+
+An existing `sdlgpu` selection stays explicit. To enable automatic selection
+permanently, set `Rasterizer = auto` in the Graphics section of Player.ini.
+Command-line selections and automatic retries apply to the current run only.
+
 ### Installation
 
 You need a legal copy of the original Ballance game. Each setup installs

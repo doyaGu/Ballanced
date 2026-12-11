@@ -39,6 +39,17 @@ tar -xzf "$archive" -C "$work"
 mv "$work/$(basename "$archive" .tar.gz)" "$appdir/usr"
 test -x "$appdir/usr/Bin/Player"
 test -x "$appdir/usr/Bin/Installer"
+for provider in CKSdlGpuRasterizer CKGLRasterizer; do
+    if [[ ! -f "$appdir/usr/RenderEngines/$provider.so" && ! -f "$appdir/usr/RenderEngines/lib$provider.so" ]]; then
+        echo "Missing release rasterizer: $provider" >&2
+        exit 1
+    fi
+done
+# Use the matching loader and graphics driver from the host.
+if find "$appdir/usr" \( -name 'libGL*.so*' -o -name 'libEGL*.so*' -o -name 'libvulkan*.so*' \) -print -quit | grep -q .; then
+    echo "The AppImage must use host graphics libraries" >&2
+    exit 1
+fi
 install -m 755 "$repo/cmake/package/AppRun" "$appdir/AppRun"
 install -m 644 "$repo/cmake/package/io.github.doyagu.ballance.desktop" "$appdir/"
 install -m 644 "$repo/cmake/package/Ballance.png" "$appdir/io.github.doyagu.ballance.png"

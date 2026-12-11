@@ -117,6 +117,22 @@ CI builds the same target. Pushing a `v<version>` tag that matches the project
 version runs `.github/workflows/release.yml`, which builds all twenty-three packages
 and publishes them with `SHA256SUMS.txt` and a download table as a draft release.
 
+## Graphics modules
+
+The default stage includes `CKSdlGpuRasterizer` and `CKGLRasterizer`. A modular
+build installs both under `RenderEngines`. A static build registers them in
+Player. Select the same combination when rebuilding the engine and Player.
+With one rasterizer the generated configuration selects it directly. NULL
+remains available for diagnostics through `--rasterizer null`.
+
+OpenGL builds use Python 3.9+ to generate embedded GLSL from the engine
+shader sources. No external shader compiler is required. To check a stage
+with game assets, run Player from its Bin directory with `--rasterizer opengl`,
+then `--rasterizer sdlgpu`. Use `--rasterizer auto` with
+`CKRE_SDL_GPU_DRIVER=unavailable` to verify a single retry before loading.
+For Linux releases, keep vendor drivers and the OpenGL and Vulkan loaders
+outside the AppImage so that it uses the host graphics stack.
+
 ## Linux release ABI
 
 The x64 and ARM64 release jobs run on Ubuntu 26.04 runners. They build both
