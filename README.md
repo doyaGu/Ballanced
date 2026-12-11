@@ -41,7 +41,15 @@ added stay.
   version stays in use. To remove Ballance, move both apps to the Trash; the
   game data, scores and settings stay in
   `~/Library/Application Support/Ballance`.
-- **Linux**: run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal.
+- **Linux**: download `Ballance-<version>-linux-<arch>.AppImage` for Ubuntu
+  24.04 or newer. Make it executable and open it, then choose the original
+  game folder on first launch. The AppImage stores settings and logs in
+  `$XDG_DATA_HOME/Ballance` (usually `~/.local/share/Ballance`) and the game
+  data and scores in its `Game` subfolder. To import from a terminal, run
+  `./Ballance-<version>-linux-<arch>.AppImage --install-game-data /path/to/original/Ballance`.
+  If FUSE is unavailable, pass `--appimage-extract-and-run` before any other
+  arguments.
+- **Linux setup**: run `sh Ballance-<version>-linux-<arch>-setup.run` in a terminal.
   It installs Ballance for your user account into `~/.local/share/Ballance`
   without root and adds it to the application menu; pass `--game-data <folder>`
   to skip the dialog, or see `--help`. Run it again to update;

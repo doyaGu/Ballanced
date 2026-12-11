@@ -1,7 +1,7 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
-Every platform must provide both variants and a setup program built from the
-modular variant, which mods need. The release gets SHA256SUMS.txt and
+Every platform must provide both variants and a setup program. Linux also
+ships an AppImage built from the modular variant. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
 
@@ -27,6 +27,7 @@ PLATFORMS = {
 }
 VARIANTS = ("static", "modular")
 SETUP = "setup"
+APPIMAGE = "appimage"
 SETUP_EXTENSIONS = {"Windows": "exe", "macOS": "pkg", "Linux": "run"}
 ARCHIVE_LABELS = {"zip": "portable", "tar.gz": "portable", "dmg": "disk image"}
 
@@ -34,11 +35,20 @@ ARCHIVE_LABELS = {"zip": "portable", "tar.gz": "portable", "dmg": "disk image"}
 def expected_packages():
     for platform in PLATFORMS:
         yield from ((platform, variant) for variant in (*VARIANTS, SETUP))
+        if PLATFORMS[platform][0] == "Linux":
+            yield platform, APPIMAGE
 
 
 def extension(platform, variant):
     system, _, archive = PLATFORMS[platform]
+    if variant == APPIMAGE:
+        return "AppImage"
     return SETUP_EXTENSIONS[system] if variant == SETUP else archive
+
+
+def package_name(version, platform, variant):
+    suffix = "" if variant == APPIMAGE else f"-{variant}"
+    return f"Ballance-{version}-{platform}{suffix}.{extension(platform, variant)}"
 
 
 CHECKSUMS = "SHA256SUMS.txt"
@@ -61,15 +71,13 @@ def sha256(path):
 
 def package_files(directory, version):
     """Return {(platform, variant): path}, requiring exactly the full matrix."""
-    pattern = re.compile(r"Ballance-" + re.escape(version) + r"-([a-z0-9]+-[a-z0-9_]+)-(static|modular|setup)\.(zip|tar\.gz|dmg|exe|pkg|run)")
-    expected = set(expected_packages())
+    expected = {package_name(version, *key): key for key in expected_packages()}
     found = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
         if path.name == CHECKSUMS:
             continue
-        match = pattern.fullmatch(path.name)
-        key = match and (match[1], match[2])
-        if key not in expected or match[3] != extension(*key):
+        key = expected.get(path.name)
+        if key is None:
             raise RuntimeError(f"Unexpected file in release directory: {path.name}")
         if key in found:
             raise RuntimeError(f"Duplicate release package: {path.name}")
@@ -95,6 +103,8 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
     for platform, (system, label, archive) in PLATFORMS.items():
         modular = (f"{link(packages[(platform, SETUP)])} (setup)<br>"
                    f"{link(packages[(platform, 'modular')])} ({ARCHIVE_LABELS[archive]})")
+        if system == "Linux":
+            modular += f"<br>{link(packages[(platform, APPIMAGE)])} (AppImage)"
         rows.append(f"| {system} {label} | {modular} | {link(packages[(platform, 'static')])} |")
     if macos_notarized and macos_setup_notarized:
         macos = "The macOS disk images and setups are signed and notarized by Apple."
@@ -113,6 +123,10 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
         "The setup for your system installs Ballance, then asks for your Ballance folder and copies the data; "
         "on Linux, run it in a terminal: `sh Ballance-…-setup.run`. In the zip and tar.gz packages, run "
         "`Bin/Installer`; from the macOS disk image, open Ballance Installer.",
+        "",
+        "The Linux AppImage targets Ubuntu 24.04 (glibc 2.39) and newer. Make the file executable and open it, "
+        "then choose your original game folder on first launch. You can also run `./Ballance-….AppImage "
+        "--install-game-data /path/to/Ballance`. Settings and saved scores stay in the per-user Ballance folder.",
         "",
         "| System | **modular** (recommended) | static (without mods) |",
         "| --- | --- | --- |",
@@ -136,6 +150,7 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
         "zip 和 tar.gz 包请运行 `Bin/Installer`；使用 macOS 磁盘映像时请打开其中的 Ballance Installer。"
         "推荐 **modular**（用安装程序安装），它能加载 BML+ 等 Mod；static 把引擎编进了 Player，文件最少，"
         "但不能使用添加引擎模块的 Mod。",
+        "Linux AppImage 以 Ubuntu 24.04（glibc 2.39）为基线。赋予文件执行权限后打开，首次启动时选择原版游戏目录。",
         "",
     ])
 

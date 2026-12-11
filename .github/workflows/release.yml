@@ -11,6 +11,12 @@ on:
   push:
     tags: [ "v*", "sdl-v*" ]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Release packages to build
+        type: choice
+        default: all
+        options: [all, linux-appimage]
 
 permissions:
   contents: read
@@ -54,6 +60,7 @@ jobs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Check macOS signing secrets
+      if: inputs.target != 'linux-appimage'
       id: signing
       shell: bash
       env:
@@ -101,6 +108,7 @@ jobs:
     name: ${{ matrix.platform.name }}-${{ matrix.linkage.name == 'static' && 'static' || 'modular' }}
     needs: prepare
     runs-on: ${{ matrix.platform.os }}
+    if: inputs.target != 'linux-appimage'
     timeout-minutes: 150
 
     strategy:
@@ -132,22 +140,6 @@ jobs:
             sdl_cmake_generator: Visual Studio 18 2026
             sdl_cmake_arguments: -A ARM64 -T "v143,version=14.44"
             configure_arguments: -G "Visual Studio 18 2026" -T "v143,version=14.44"
-
-          - name: linux-x64
-            os: ubuntu-26.04
-            archive_ext: .tar.gz
-            preset: linux-x64
-            sdl_discriminator: Linux-X64
-            sdl_cmake_generator: ""
-            sdl_cmake_arguments: ""
-
-          - name: linux-arm64
-            os: ubuntu-26.04-arm
-            archive_ext: .tar.gz
-            preset: linux-arm64
-            sdl_discriminator: Linux-ARM64
-            sdl_cmake_generator: ""
-            sdl_cmake_arguments: ""
 
           - name: macos-x64
             os: macos-26
@@ -191,11 +183,6 @@ jobs:
 
     - name: Checkout submodules
       run: ./cmake/UpdateSubmodules.ps1
-
-    - name: Setup current wayland-scanner
-      if: startsWith(matrix.platform.name, 'linux-')
-      shell: bash
-      run: ./Source/NeMo2/cmake/SetupWaylandScanner.sh
 
     - name: Setup SDL3
       id: sdl
@@ -262,42 +249,6 @@ jobs:
         if ((Test-Path (Join-Path $target "Bin\Player.exe")) -or (Test-Path (Join-Path $target "RenderEngines\CK2_3D.dll")) -or (Test-Path $key)) { throw "Uninstall left the runtime or its registration behind" }
         if (-not (Test-Path (Join-Path $target "Bin\Player.ini"))) { throw "Uninstall removed the settings without being asked" }
         if (-not (Test-Path $mod)) { throw "Uninstall removed a mod" }
-
-    - name: Test the Linux setup
-      if: startsWith(matrix.platform.name, 'linux-') && matrix.linkage.name == 'runtime'
-      shell: bash
-      run: |
-        set -euo pipefail
-        setup=$(echo dist/Ballance-*-${{ matrix.platform.name }}-setup.run)
-        target="$RUNNER_TEMP/Ballance Setup Test"
-        export XDG_DATA_HOME="$RUNNER_TEMP/setup-data-home"
-        entry="$XDG_DATA_HOME/applications/ballance.desktop"
-        icon="$XDG_DATA_HOME/icons/hicolor/64x64/apps/ballance.png"
-        test -x "$setup"
-        "$setup" --help | grep -- --game-data >/dev/null
-        "$setup" --prefix "$target" --no-game-data
-        for file in Bin/Player Bin/Installer Bin/Player.ini RenderEngines/CK2_3D.so LICENSE.txt Ballance.png uninstall.sh installed-files.txt; do
-          test -e "$target/$file" || { echo "Setup did not install $file"; exit 1; }
-        done
-        test ! -e "$target/README.txt" || { echo "Setup must not install README.txt"; exit 1; }
-        test -f "$icon" || { echo "Setup did not install the icon"; exit 1; }
-        grep -qxF "Exec=\"$target/Bin/Player\"" "$entry" || { echo "Unexpected desktop entry:"; cat "$entry"; exit 1; }
-        if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
-        "$target/Bin/Installer" --check | grep "^Ballance Installer" >/dev/null
-        # An update keeps the player's settings and the mods that players add.
-        echo "; kept" >> "$target/Bin/Player.ini"
-        echo mod > "$target/BuildingBlocks/TestMod.so"
-        "$setup" --prefix "$target" --no-game-data
-        grep -qxF "; kept" "$target/Bin/Player.ini" || { echo "Update replaced Player.ini"; exit 1; }
-        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Update removed a mod"; exit 1; }
-        "$target/uninstall.sh" < /dev/null
-        test ! -e "$target/Bin/Player" && test ! -e "$target/RenderEngines/CK2_3D.so" && test ! -e "$entry" && test ! -e "$icon" || { echo "Uninstall left the runtime or its menu entry behind"; exit 1; }
-        test -f "$target/Bin/Player.ini" || { echo "Uninstall removed the settings without being asked"; exit 1; }
-        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Uninstall removed a mod"; exit 1; }
-        "$setup" --prefix "$target" --no-game-data
-        "$target/uninstall.sh" --all
-        left=$(cd "$target" && find . -type f)
-        test "$left" = ./BuildingBlocks/TestMod.so || { echo "Uninstall --all left other files behind:"; echo "$left"; exit 1; }
 
     - name: Import Developer ID and validate Apple credentials
       id: signing
@@ -382,9 +333,181 @@ jobs:
         if-no-files-found: error
         retention-days: 30
 
+  linux-package:
+    name: ${{ matrix.platform.name }}-${{ matrix.linkage == 'static' && 'static' || 'modular' }}
+    needs: prepare
+    runs-on: ${{ matrix.platform.os }}
+    container: ubuntu:24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: linux-x64
+            os: ubuntu-26.04
+          - name: linux-arm64
+            os: ubuntu-26.04-arm
+        linkage: ${{ inputs.target == 'linux-appimage' && fromJSON('["runtime"]') || fromJSON('["runtime","static"]') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      BUILD_DIR: build/${{ matrix.platform.name }}-${{ matrix.linkage }}
+      LINUX_GLIBC_MAX: '2.39'
+    steps:
+    - name: Install Linux release build tools
+      run: |
+        test "$(getconf GNU_LIBC_VERSION)" = "glibc $LINUX_GLIBC_MAX"
+        apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          build-essential ca-certificates cmake curl desktop-file-utils git ninja-build pkg-config python3 squashfs-tools sudo xz-utils
+
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+        submodules: recursive
+
+    - name: Setup current wayland-scanner
+      run: ./Source/NeMo2/cmake/SetupWaylandScanner.sh
+
+    - name: Setup SDL3
+      id: sdl
+      uses: libsdl-org/setup-sdl@afd98199e97f9c2aa739474be7e0886d149a5e47
+      with:
+        version: 3.4.22
+        discriminator: ${{ matrix.platform.name }}-release-noble
+        build-type: Release
+        install-linux-dependencies: true
+
+    - name: Configure
+      env:
+        SDL_PREFIX: ${{ steps.sdl.outputs.prefix }}
+        BUILD_TESTING: ${{ inputs.target != 'linux-appimage' && 'ON' || 'OFF' }}
+      run: |
+        cmake --preset "${BUILD_DIR#build/}" "-DCMAKE_PREFIX_PATH=$SDL_PREFIX" \
+          "-DBUILD_TESTING=$BUILD_TESTING" -DBALLANCE_AUTO_DETECT_ASSETS=OFF -DBALLANCE_ASSETS_ROOT=
+
+    - name: Build and package
+      run: cmake --build --preset "${BUILD_DIR#build/}-package"
+
+    - name: Verify Linux package ABI and startup
+      shell: bash
+      run: |
+        set -euo pipefail
+        export LC_ALL=C
+        unset LD_LIBRARY_PATH LD_PRELOAD
+        unpacked=$(mktemp -d)
+        trap 'rm -rf "$unpacked"' EXIT
+        archives=(dist/Ballance-*-${{ matrix.platform.name }}-*.tar.gz)
+        test "${#archives[@]}" = 1
+        tar -xzf "${archives[0]}" -C "$unpacked"
+        python3 .github/scripts/verify_linux_abi.py --max-glibc "$LINUX_GLIBC_MAX" "$unpacked"
+        package="$unpacked/$(basename "${archives[0]}" .tar.gz)"
+        "$package/Bin/Installer" --check | grep '^Ballance Installer' >/dev/null
+        status=0
+        "$package/Bin/Player" --config "$unpacked/Player.ini" --rasterizer release-verification-invalid \
+          >"$unpacked/player-output.txt" 2>&1 || status=$?
+        if [ "$status" != 2 ] || ! grep -q 'Invalid rasterizer selection' "$unpacked/player-output.txt"; then
+          echo "Packaged Player failed startup:"; cat "$unpacked/player-output.txt"; exit 1
+        fi
+
+    - name: Build the AppImage
+      if: matrix.linkage == 'runtime'
+      run: bash .github/scripts/package_appimage.sh dist/Ballance-*-linux-*-modular.tar.gz
+
+    - name: Test staged layout
+      if: inputs.target != 'linux-appimage'
+      run: ctest --test-dir "$BUILD_DIR" -C Release --output-on-failure
+
+    - name: Test the Linux setup
+      if: matrix.linkage == 'runtime' && inputs.target != 'linux-appimage'
+      shell: bash
+      run: |
+        set -euo pipefail
+        setup=$(echo dist/Ballance-*-${{ matrix.platform.name }}-setup.run)
+        target="$RUNNER_TEMP/Ballance Setup Test"
+        export XDG_DATA_HOME="$RUNNER_TEMP/setup-data-home"
+        entry="$XDG_DATA_HOME/applications/ballance.desktop"
+        icon="$XDG_DATA_HOME/icons/hicolor/64x64/apps/ballance.png"
+        test -x "$setup"
+        "$setup" --help | grep -- --game-data >/dev/null
+        "$setup" --prefix "$target" --no-game-data
+        for file in Bin/Player Bin/Installer Bin/Player.ini RenderEngines/CK2_3D.so LICENSE.txt Ballance.png uninstall.sh installed-files.txt; do
+          test -e "$target/$file" || { echo "Setup did not install $file"; exit 1; }
+        done
+        test ! -e "$target/README.txt" || { echo "Setup must not install README.txt"; exit 1; }
+        test -f "$icon" || { echo "Setup did not install the icon"; exit 1; }
+        grep -qxF "Exec=\"$target/Bin/Player\"" "$entry" || { echo "Unexpected desktop entry:"; cat "$entry"; exit 1; }
+        if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$entry"; fi
+        "$target/Bin/Installer" --check | grep "^Ballance Installer" >/dev/null
+        # An update keeps the player's settings and the mods that players add.
+        echo "; kept" >> "$target/Bin/Player.ini"
+        echo mod > "$target/BuildingBlocks/TestMod.so"
+        "$setup" --prefix "$target" --no-game-data
+        grep -qxF "; kept" "$target/Bin/Player.ini" || { echo "Update replaced Player.ini"; exit 1; }
+        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Update removed a mod"; exit 1; }
+        "$target/uninstall.sh" < /dev/null
+        test ! -e "$target/Bin/Player" && test ! -e "$target/RenderEngines/CK2_3D.so" && test ! -e "$entry" && test ! -e "$icon" || { echo "Uninstall left the runtime or its menu entry behind"; exit 1; }
+        test -f "$target/Bin/Player.ini" || { echo "Uninstall removed the settings without being asked"; exit 1; }
+        test -f "$target/BuildingBlocks/TestMod.so" || { echo "Uninstall removed a mod"; exit 1; }
+        "$setup" --prefix "$target" --no-game-data
+        "$target/uninstall.sh" --all
+        left=$(cd "$target" && find . -type f)
+        test "$left" = ./BuildingBlocks/TestMod.so || { echo "Uninstall --all left other files behind:"; echo "$left"; exit 1; }
+
+    - name: Upload package
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ballance-${{ matrix.platform.name }}-${{ matrix.linkage }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 30
+
+  linux-appimage-smoke:
+    name: AppImage startup on Ubuntu 24.04 (${{ matrix.platform.name }})
+    needs: linux-package
+    runs-on: ${{ matrix.platform.os }}
+    container: ubuntu:24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: linux-x64
+            os: ubuntu-26.04
+          - name: linux-arm64
+            os: ubuntu-26.04-arm
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Install runtime tools
+      run: |
+        apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git libstdc++6
+
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout: .github/scripts
+
+    - name: Download package
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: ballance-${{ matrix.platform.name }}-runtime
+        path: dist
+
+    - name: Start the AppImage and check data paths
+      run: |
+        chmod +x dist/*.AppImage
+        bash .github/scripts/smoke_appimage.sh dist/*.AppImage
+
   publish:
     name: Publish draft release
-    needs: [prepare, package]
+    needs: [prepare, package, linux-appimage-smoke]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

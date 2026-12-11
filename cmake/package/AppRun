@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+export APPDIR
+
+if [ "${1-}" = --install-game-data ]; then
+    shift
+    exec "$APPDIR/usr/Bin/Installer" "$@"
+fi
+
+exec "$APPDIR/usr/Bin/Player" "$@"

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ballance
+Exec=AppRun
+Icon=io.github.doyagu.ballance
+Categories=Game;
+Terminal=false

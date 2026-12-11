@@ -45,6 +45,9 @@ def classify(paths):
         elif path.startswith('tests/player/') or path == '.github/scripts/test_player_sessions.py':
             scripts.add('player_sessions')
         elif path in {'.github/scripts/macos_release.py', '.github/scripts/publish_release.py',
+                      '.github/scripts/verify_linux_abi.py', '.github/scripts/package_appimage.sh',
+                      '.github/scripts/smoke_appimage.sh', 'cmake/package/AppRun',
+                      'cmake/package/io.github.doyagu.ballance.desktop',
                       '.github/scripts/test_release.py', '.github/workflows/release.yml'}:
             scripts.add('release')
         elif path.startswith('.github/'):

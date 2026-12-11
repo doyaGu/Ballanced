@@ -114,8 +114,34 @@ zip, tar.gz and dmg packages are verified before and after archiving. Set
 override the platform label.
 
 CI builds the same target. Pushing a `v<version>` tag that matches the project
-version runs `.github/workflows/release.yml`, which builds all twenty-one packages
+version runs `.github/workflows/release.yml`, which builds all twenty-three packages
 and publishes them with `SHA256SUMS.txt` and a download table as a draft release.
+
+## Linux release ABI
+
+The x64 and ARM64 release jobs run on Ubuntu 26.04 runners. They build both
+variants and SDL3 inside an Ubuntu 24.04 container, which sets the glibc baseline
+to 2.39. The Linux release SDL3 caches are specific to that container and
+architecture. CI extracts the finished tarball, checks the glibc requirements of
+every ELF file, and starts both Player and Installer to verify they load.
+
+The Release workflow builds `Ballance-<version>-linux-<arch>.AppImage` from the
+modular tarball for each architecture. The packer checks the AppDir and the
+embedded launcher against the same ABI baseline. A fresh Ubuntu 24.04 container
+downloads the finished image and exercises Player and Installer through
+`--appimage-extract-and-run`. For an AppImage-only CI run, choose `linux-appimage`
+when manually dispatching Release.
+
+To package a native tarball locally on Linux, install `squashfs-tools`,
+`desktop-file-utils`, `binutils`, `curl` and Python 3. Use a tarball built with
+the release ABI baseline:
+
+```bash
+bash .github/scripts/package_appimage.sh dist/Ballance-<version>-linux-x64-modular.tar.gz
+```
+
+Run the same startup check on Ubuntu 24.04 with
+`bash .github/scripts/smoke_appimage.sh dist/Ballance-<version>-linux-x64.AppImage`.
 
 ## macOS release signing
 

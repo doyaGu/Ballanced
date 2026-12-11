@@ -8,6 +8,51 @@ from unittest.mock import patch
 
 import macos_release as signing
 import publish_release as publishing
+import verify_linux_abi as linux_abi
+
+
+class LinuxAbiTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.module = self.root / "RenderEngines/CK2_3D.so"
+        self.module.parent.mkdir()
+        self.module.write_bytes(b"\x7fELFfixture")
+        (self.root / "README.txt").write_text("data")
+
+    def test_only_imported_glibc_versions_count(self):
+        readelf = """Version definition section '.gnu.version_d' contains 1 entry:
+  000000: Rev: 1  Flags: none  Index: 1  Cnt: 1  Name: GLIBC_2.43
+Version needs section '.gnu.version_r' contains 1 entry:
+  000000: Version: 1  File: libc.so.6  Cnt: 4
+  0x0010:   Name: GLIBC_2.9  Flags: none  Version: 2
+  0x0020:   Name: GLIBC_2.39  Flags: none  Version: 3
+  0x0030:   Name: GLIBCXX_3.4.32  Flags: none  Version: 4
+  0x0040:   Name: GLIBC_ABI_DT_RELR  Flags: none  Version: 5
+"""
+        with patch.object(linux_abi.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, readelf)) as run:
+            linux_abi.verify([self.root], "2.39")
+        self.assertEqual(run.call_args.args[0][-1], self.module)
+        self.assertEqual(run.call_count, 1)
+
+    def test_incompatible_module_reports_path_and_versions(self):
+        with patch.object(linux_abi, "glibc_requirements", return_value={"GLIBC_2.43", "GLIBC_PRIVATE"}):
+            with self.assertRaisesRegex(RuntimeError, r"CK2_3D.so: requires GLIBC_2\.43") as failure:
+                linux_abi.verify([self.root], "2.39")
+        self.assertIn("CK2_3D.so: requires GLIBC_PRIVATE", str(failure.exception))
+
+    def test_bundled_loader_is_rejected(self):
+        loader = self.root / "ld-linux-x86-64.so.2"
+        loader.write_bytes(b"\x7fELFfixture")
+        with patch.object(linux_abi, "glibc_requirements", return_value=set()):
+            with self.assertRaisesRegex(RuntimeError, r"ld-linux-x86-64.so.2: bundled glibc runtime"):
+                linux_abi.verify([loader], "2.39")
+
+    def test_payload_must_contain_an_elf_file(self):
+        self.module.unlink()
+        with self.assertRaisesRegex(RuntimeError, "No ELF files found"):
+            linux_abi.verify([self.root], "2.39")
 
 
 class ReleaseTest(unittest.TestCase):
@@ -29,7 +74,7 @@ class ReleaseTest(unittest.TestCase):
         dist = self.root / "dist"
         dist.mkdir(exist_ok=True)
         for platform, variant in publishing.expected_packages():
-            path = dist / f"Ballance-{version}-{platform}-{variant}.{publishing.extension(platform, variant)}"
+            path = dist / publishing.package_name(version, platform, variant)
             path.write_bytes(f"{platform}-{variant}".encode())
         return dist
 
@@ -90,9 +135,21 @@ class ReleaseTest(unittest.TestCase):
 
     def test_every_platform_needs_both_variants(self):
         dist = self.packages()
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 21)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 23)
         (dist / "Ballance-1.2.3-linux-arm64-modular.tar.gz").unlink()
         with self.assertRaisesRegex(RuntimeError, "linux-arm64-modular"):
+            publishing.package_files(dist, "1.2.3")
+
+    def test_appimages_are_required_only_on_linux(self):
+        dist = self.packages()
+        for platform in ("linux-x64", "linux-arm64"):
+            image = dist / f"Ballance-1.2.3-{platform}.AppImage"
+            image.unlink()
+            with self.assertRaisesRegex(RuntimeError, f"{platform}-appimage"):
+                publishing.package_files(dist, "1.2.3")
+            image.touch()
+        (dist / "Ballance-1.2.3-windows-x64.AppImage").touch()
+        with self.assertRaisesRegex(RuntimeError, "Unexpected file"):
             publishing.package_files(dist, "1.2.3")
 
     def test_every_platform_needs_a_setup_of_its_own_kind(self):
@@ -127,10 +184,10 @@ class ReleaseTest(unittest.TestCase):
         dist = self.packages()
         packages = publishing.package_files(dist, "1.2.3")
         checksums = publishing.write_checksums(packages, dist).read_text().splitlines()
-        self.assertEqual(len(checksums), 21)
+        self.assertEqual(len(checksums), 23)
         path = packages[("macos-arm64", "static")]
         self.assertIn(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}", checksums)
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 21)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 23)
         notes = publishing.release_notes(packages, "owner/repo", "v1.2.3", macos_notarized=False)
         for package in packages.values():
             self.assertIn(f"https://github.com/owner/repo/releases/download/v1.2.3/{package.name}", notes)

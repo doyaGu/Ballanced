@@ -36,6 +36,9 @@ class ApplicationContractsTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(classify([path])['build'])
         for path in ('.github/workflows/release.yml', '.github/scripts/publish_release.py',
+                     '.github/scripts/verify_linux_abi.py',
+                     '.github/scripts/package_appimage.sh', '.github/scripts/smoke_appimage.sh',
+                     'cmake/package/AppRun', 'cmake/package/io.github.doyagu.ballance.desktop',
                      '.github/scripts/test_release.py'):
             with self.subTest(path=path):
                 self.assertEqual(classify([path])['scripts'], ['release'])
