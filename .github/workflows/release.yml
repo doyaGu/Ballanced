@@ -361,7 +361,7 @@ jobs:
         test "$(getconf GNU_LIBC_VERSION)" = "glibc $LINUX_GLIBC_MAX"
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-          build-essential ca-certificates cmake curl desktop-file-utils git ninja-build pkg-config python3 squashfs-tools sudo xz-utils
+          build-essential ca-certificates cmake curl desktop-file-utils gh git ninja-build pkg-config python3 squashfs-tools sudo xz-utils
 
     - name: Checkout
       uses: actions/checkout@v7.0.1
