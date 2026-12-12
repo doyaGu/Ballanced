@@ -1,0 +1,96 @@
+"""Run one local, asset-backed Player rasterizer acceptance case."""
+
+import argparse
+import configparser
+import os
+import re
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from player_session import prepare_session
+
+
+def selector(path):
+    config = configparser.ConfigParser(interpolation=None, strict=False)
+    config.read(path, encoding="utf-8-sig")
+    return tuple(config.get("Graphics", key, fallback="") for key in ("Rasterizer", "Driver"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", required=True, type=Path)
+    parser.add_argument("--player", required=True, type=Path, help="PlayerRasterizerSmoke executable")
+    parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
+    parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
+    parser.add_argument("--twilight-zone", action="store_true", help="use Level 13 and its mouse picker")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--rasterizer", choices=("opengl", "sdlgpu", "auto"))
+    selection.add_argument("--video-driver", type=int, help="legacy numeric OpenGL index")
+    selection.add_argument("--fallback", action="store_true", help="make SDL_GPU unavailable in auto mode")
+    args = parser.parse_args()
+    stage = args.stage.resolve(strict=True)
+    player = args.player.resolve(strict=True)
+    output = args.output.resolve()
+    level = "13" if args.twilight_zone else "01"
+    if not (stage / "Text").is_dir() or not (stage / f"3D Entities/Level/Level_{level}.NMO").is_file():
+        parser.error(f"an asset-backed stage including Level {level} and Text is required")
+    output.mkdir(parents=True, exist_ok=False)
+    frames = ["menu.bmp", f"level{level}.bmp", "moving.bmp"]
+    if args.fullscreen:
+        frames.extend(["fullscreen.bmp", "restored.bmp"])
+    with tempfile.TemporaryDirectory(dir=output) as directory:
+        session = Path(directory)
+        composition = prepare_session(stage, session)
+        config = session / "Player.ini"
+        before = selector(config)
+        backend = "auto" if args.fallback else args.rasterizer or "opengl"
+        option = (f"--video-driver={args.video_driver}" if args.video_driver is not None
+                  else f"--rasterizer={backend}")
+        command = [str(player), f"--root-path={stage}", f"--cmo={composition}",
+                   f"--config={config}", f"--log={output / 'Player.log'}", f"--data-path={session}",
+                   f"--render-engine-path={stage / 'RenderEngines'}", f"--manager-path={stage / 'Managers'}",
+                   f"--building-block-path={stage / 'BuildingBlocks'}", f"--plugin-path={stage / 'Plugins'}",
+                   option, "--verbose"]
+        env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
+                   BALLANCE_SMOKE_SESSION=str(session))
+        for key, enabled in (("BALLANCE_SMOKE_FULLSCREEN", args.fullscreen),
+                             ("BALLANCE_SMOKE_ZONE", args.twilight_zone)):
+            if enabled:
+                env[key] = "1"
+            else:
+                env.pop(key, None)
+        if args.fallback:
+            env["CKRE_SDL_GPU_DRIVER"] = "unavailable"
+        if os.name == "nt":
+            env["PATH"] = str(stage / "Bin") + os.pathsep + env["PATH"]
+        with (output / "run.log").open("wb") as log:
+            result = subprocess.run(command, env=env, cwd=session, stdout=log, stderr=subprocess.STDOUT, timeout=120)
+        for name in frames:
+            if (session / name).exists():
+                shutil.copyfile(session / name, output / name)
+        if result.returncode:
+            raise SystemExit(f"Player failed with {result.returncode}. See {output / 'run.log'}")
+        if selector(config) != before:
+            raise SystemExit("runtime driver selection changed Player.ini")
+
+    log = (output / "Player.log").read_text(encoding="utf-8", errors="replace")
+    drivers = re.findall(r"Render Driver Name: (\S+)", log)
+    # Fullscreen transitions resume play but never select another device.
+    if args.fallback:
+        valid = drivers in (["sdlgpu", "opengl"], ["opengl"]) and log.count("Retrying with OpenGL") == 1
+    else:
+        expected = "sdlgpu" if backend == "auto" else backend
+        valid = drivers == [expected] and "Retrying with OpenGL" not in log
+    if not valid or "Game is playing." not in log:
+        raise SystemExit(f"Unexpected rasterizer or retry count. See {output / 'Player.log'}")
+    for name in frames:
+        frame = (output / name).read_bytes()
+        if frame[:2] != b"BM" or len(set(frame[54:])) < 16:
+            raise SystemExit(f"Missing or blank capture {name}")
+    print(f"{option} selected {drivers[-1]}. Level {level}, resize and movement passed. Captures in {output}")
+
+
+if __name__ == "__main__":
+    main()

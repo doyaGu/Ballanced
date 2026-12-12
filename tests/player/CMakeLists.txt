@@ -1,0 +1,12 @@
+# Explicit local acceptance target. The normal build, CTest and packages
+# never need a game installation or the test executable.
+get_target_property(_player_dir Player SOURCE_DIR)
+get_target_property(_sources Player SOURCES)
+list(FILTER _sources INCLUDE REGEX "[.]cpp$")
+list(FILTER _sources EXCLUDE REGEX "(^|/)Player[.]cpp$")
+list(TRANSFORM _sources PREPEND "${_player_dir}/")
+add_executable(PlayerRasterizerSmoke EXCLUDE_FROM_ALL PlayerRasterizerSmoke.cpp ${_sources})
+target_compile_features(PlayerRasterizerSmoke PRIVATE cxx_std_17)
+target_include_directories(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,INCLUDE_DIRECTORIES>")
+target_compile_definitions(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,COMPILE_DEFINITIONS>")
+target_link_libraries(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,LINK_LIBRARIES>")

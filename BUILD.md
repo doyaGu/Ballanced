@@ -130,6 +130,32 @@ shader sources. No external shader compiler is required. To check a stage
 with game assets, run Player from its Bin directory with `--rasterizer opengl`,
 then `--rasterizer sdlgpu`. Use `--rasterizer auto` with
 `CKRE_SDL_GPU_DRIVER=unavailable` to verify a single retry before loading.
+For an automated check, enable `BUILD_TESTING` and build the optional
+`PlayerRasterizerSmoke` target. Use a stage built from the same checkout.
+The executable stays outside release packages. Run one case at a time and
+leave the Player window focused. Each run needs a new output directory.
+
+```sh
+cmake --build <build> --target PlayerRasterizerSmoke
+python3 tests/player/player_rasterizer_smoke.py \
+    --stage <stage> --player <build>/tests/player/PlayerRasterizerSmoke \
+    --output <captures>/opengl --rasterizer opengl
+```
+
+The test uses private copies of the configuration and save database. It
+opens Level 01 through the menu, exits the tutorial, checks the wood ball,
+resizes the window, sends movement input and checks the resulting position.
+It keeps three captures and the logs for review. Add `--fullscreen` to check
+both fullscreen transitions and capture the results. Use `--twilight-zone`
+with an installation that includes Level 13 to test its rotating menu and
+stone ball. This case briefly moves the pointer within the focused game
+window and restores its position after picking the entrance.
+
+To check automatic recovery
+in a dual-backend build use `--fallback` in place of `--rasterizer opengl`.
+`--video-driver N` checks the legacy index for OpenGL. For multi-config
+generators include the configuration folder in the executable path.
+
 For Linux releases, keep vendor drivers and the OpenGL and Vulkan loaders
 outside the AppImage so that it uses the host graphics stack.
 

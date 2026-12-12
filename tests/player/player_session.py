@@ -6,7 +6,8 @@ import shutil
 import subprocess
 
 
-ASSET_DIRECTORIES = ("3D Entities", "Sounds", "Sounds_low", "Textures")
+# Level 01 waits for the tutorial text before releasing the wood ball.
+ASSET_DIRECTORIES = ("3D Entities", "Sounds", "Sounds_low", "Text", "Textures")
 
 
 def prepare_session(stage, session):

@@ -1,0 +1,203 @@
+// Opt-in asset test. This entry point is never linked into the shipping Player.
+#include "CmdlineParser.h"
+#include "GamePlayer.h"
+#include "InterfaceManager.h"
+#include "Logger.h"
+#include "PlayerOptions.h"
+#include "Utils.h"
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+template<class Predicate>
+bool WaitFor(CGamePlayer &player, const char *step, Uint64 timeout, Predicate ready)
+{
+    const auto deadline = SDL_GetTicks() + timeout;
+    while (SDL_GetTicks() < deadline && player.Update()) {
+        if (ready()) return true;
+        SDL_Delay(1);
+    }
+    return SDL_SetError("Player stopped or timed out at %s", step);
+}
+
+bool Advance(CGamePlayer &player, Uint64 milliseconds)
+{
+    const auto until = SDL_GetTicks() + milliseconds;
+    return WaitFor(player, "frame advancement", milliseconds + 5000, [&] { return SDL_GetTicks() >= until; });
+}
+
+bool Press(CGamePlayer &player, SDL_Window *window, SDL_Scancode key, Uint64 duration)
+{
+    SDL_Event event{};
+    event.key.windowID = SDL_GetWindowID(window);
+    event.key.scancode = key;
+    event.key.key = SDL_GetKeyFromScancode(key, SDL_KMOD_NONE, false);
+    for (bool down : {true, false}) {
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.down = down;
+        event.key.timestamp = SDL_GetTicksNS();
+        if (!SDL_PushEvent(&event) || !Advance(player, down ? duration : 100)) return false;
+    }
+    return true;
+}
+
+// Twilight Zone uses a rotating 3D menu. Project its pick mesh each
+// frame and convert drawable pixels to SDL window coordinates.
+bool EnterZone(CGamePlayer &player, SDL_Window *window)
+{
+    auto *render = player.GetRenderContext();
+    int width, height;
+    if (!SDL_GetWindowSize(window, &width, &height)) return false;
+    float oldX, oldY;
+    SDL_GetMouseState(&oldX, &oldY);
+    const auto start = SDL_GetTicks();
+    bool pressed = false, released = false, moved = false;
+    while (SDL_GetTicks() - start < 550 && player.Update() && SDL_GetKeyboardFocus() == window) {
+        auto *object = player.GetCKContext()->GetObjectByNameAndParentClass(
+            "I_Zone_SuDu_Pick", CKCID_3DENTITY, nullptr);
+        if (!object || !render->GetWidth() || !render->GetHeight()) break;
+        auto *pick = static_cast<CK3dEntity *>(object);
+        VxVector center = pick->GetBoundingBox(TRUE).GetCenter(), pixel;
+        render->Transform(&pixel, &center, pick);
+        const float x = pixel.x * width / render->GetWidth();
+        const float y = pixel.y * height / render->GetHeight();
+        if (!(x >= 0 && x < width && y >= 0 && y < height)) break;
+        // Picking reads the SDL cursor position. Button events stay in this process.
+        SDL_WarpMouseInWindow(window, x, y);
+        moved = true;
+        const auto elapsed = SDL_GetTicks() - start;
+        const bool down = elapsed >= 150 && elapsed < 350;
+        if (down != pressed) {
+            SDL_Event event{};
+            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.windowID = SDL_GetWindowID(window);
+            event.button.timestamp = SDL_GetTicksNS();
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.down = down;
+            event.button.clicks = 1;
+            event.button.x = x;
+            event.button.y = y;
+            if (!SDL_PushEvent(&event)) break;
+            pressed = down;
+            released = !down;
+        }
+        SDL_Delay(4);
+    }
+    if (moved && SDL_GetKeyboardFocus() == window) SDL_WarpMouseInWindow(window, oldX, oldY);
+    return released || SDL_SetError("Could not pick the Twilight Zone entrance");
+}
+
+bool CheckGame(CGamePlayer &player)
+{
+    auto *ctx = player.GetCKContext();
+    auto *render = player.GetRenderContext();
+    auto camera = [&](const char *name) {
+        auto *cam = render->GetAttachedCamera();
+        return cam && cam->GetName() && std::strcmp(cam->GetName(), name) == 0;
+    };
+    auto capture = [&](const char *path) {
+        return render->DumpToFile(path, nullptr, VXBUFFER_BACKBUFFER) == CK_OK;
+    };
+    if (!WaitFor(player, "main menu", 30000, [&] { return camera("Cam_MenuLevel"); }) ||
+        !Advance(player, 1000) || !capture("menu.bmp")) return false;
+
+    SDL_Window *window = SDL_GetKeyboardFocus();
+    if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
+    const bool zone = SDL_getenv("BALLANCE_SMOKE_ZONE") != nullptr;
+    if (!Press(player, window, SDL_SCANCODE_RETURN, 150) || !Advance(player, 1750)) return false;
+    if (zone) {
+        for (int i = 0; i < 2; ++i)
+            if (!Press(player, window, SDL_SCANCODE_UP, 100) || !Advance(player, 400)) return false;
+    }
+    if (!Press(player, window, SDL_SCANCODE_RETURN, 150)) return false;
+    if (zone && (!Advance(player, 4200) || !EnterZone(player, window))) return false;
+    if (!WaitFor(player, "game camera", 45000, [&] { return camera("InGameCam"); })) return false;
+
+    auto *level = static_cast<CKDataArray *>(ctx->GetObjectByNameAndClass("CurrentLevel", CKCID_DATAARRAY));
+    int id = 0;
+    if (!level || !level->GetElementValue(0, 0, &id) || id != (zone ? 13 : 1))
+        return SDL_SetError("Unexpected level %d", id);
+    // Exit the authored tutorial via its normal key binding. A missing Text
+    // directory leaves the camera running indefinitely with a hidden ball.
+    if (!zone && (!Advance(player, 2500) || !Press(player, window, SDL_SCANCODE_Q, 150))) return false;
+    auto ball = [&] {
+        return static_cast<CK3dEntity *>(ctx->GetObjectByNameAndParentClass(
+            zone ? "Ball_Stone" : "Ball_Wood", CKCID_3DENTITY, nullptr));
+    };
+    if (!WaitFor(player, "visible player ball", 15000, [&] {
+            auto *entity = ball();
+            return entity && entity->IsVisible();
+        }) || !Advance(player, 2200) || !capture(zone ? "level13.bmp" : "level01.bmp")) return false;
+    VxStats stats{};
+    render->GetStats(&stats);
+    std::printf("Level %02d at %dx%d, %.1f smoothed fps, %d triangles\n", id, render->GetWidth(),
+                render->GetHeight(), stats.SmoothedFps, stats.NbTrianglesDrawn);
+
+    int width = 0, height = 0;
+    if (!SDL_GetWindowSize(window, &width, &height)) return false;
+    const int pixels = render->GetWidth();
+    if (!SDL_SetWindowSize(window, width + 80, height + 60) ||
+        !WaitFor(player, "grow window", 5000, [&] { return render->GetWidth() > pixels; }) ||
+        !SDL_SetWindowSize(window, width, height) ||
+        !WaitFor(player, "restore window", 5000, [&] { return render->GetWidth() == pixels; })) return false;
+
+    VxVector start, finish;
+    if (!ball()) return false;
+    ball()->GetPosition(&start);
+    if (!Press(player, window, SDL_SCANCODE_UP, 700) || !ball()) return false;
+    ball()->GetPosition(&finish);
+    const float distance = std::hypot(finish.x - start.x, finish.z - start.z);
+    std::printf("Player ball moved %.2f units\n", distance);
+    if (!(distance > 0.5f)) return SDL_SetError("Player ball did not move after input");
+    if (!capture("moving.bmp")) return false;
+    if (!SDL_getenv("BALLANCE_SMOKE_FULLSCREEN")) return true;
+
+    const int driver = player.GetConfig().driver;
+    for (bool enter : {true, false}) {
+        int command = enter ? TT_PLAYER_COMMAND_GO_FULLSCREEN : TT_PLAYER_COMMAND_STOP_FULLSCREEN;
+        if (!InterfaceManager::SendPlayerCommand(ctx, command) ||
+            !WaitFor(player, enter ? "enter fullscreen" : "leave fullscreen", 10000, [&] {
+                return bool(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == enter &&
+                       bool(render->IsFullScreen()) == enter;
+            }) || !Advance(player, 500) || player.GetConfig().driver != driver ||
+            !capture(enter ? "fullscreen.bmp" : "restored.bmp")) return false;
+    }
+    return true;
+}
+}
+
+int main(int argc, char **argv)
+{
+    SDL_SetMainReady();
+    if (!SDL_getenv("BALLANCE_SMOKE_SESSION")) return 2;
+    CmdlineParser parser(argc, argv);
+    CGameConfig config;
+    config.SetRuntimeBasePath(utils::GetExecutableDirectory().CStr());
+    playeroptions::ApplyPathOptions(config, parser);
+    config.LoadFromIni();
+    CGameConfig runtime = config;
+    if (!playeroptions::ApplyRuntimeOptions(runtime, parser)) return 2;
+    runtime.fullscreen = false;
+    runtime.skipOpening = true;
+    CLogger::Get().Open(runtime.GetPath(eLogPath), true);
+    CLogger::Get().SetLevel(CLogger::LEVEL_DEBUG);
+
+    VxInitializeMathEnvironment();
+    CGamePlayer player;
+    if (!player.Init(runtime, config)) {
+        std::fprintf(stderr, "%s\n", player.GetStartupError());
+        return 1;
+    }
+    VxInitializeMathEnvironment();
+    bool ok = player.Load(runtime.GetPath(eCmoPath));
+    if (ok) {
+        player.Play();
+        ok = CheckGame(player);
+    }
+    if (!ok) std::fprintf(stderr, "Player smoke failed. SDL reports %s\n", SDL_GetError());
+    player.Shutdown();
+    return ok ? 0 : 1;
+}

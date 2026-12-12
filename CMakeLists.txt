@@ -52,5 +52,8 @@ if (BUILD_TESTING)
 endif ()
 
 add_subdirectory(Source)
+if (BUILD_TESTING AND TARGET CKGLRasterizer)
+    add_subdirectory(tests/player)
+endif ()
 
 include(BallanceStage)
