@@ -35,7 +35,8 @@ bool Press(CGamePlayer &player, SDL_Window *window, SDL_Scancode key, Uint64 dur
     event.key.windowID = SDL_GetWindowID(window);
     event.key.scancode = key;
     event.key.key = SDL_GetKeyFromScancode(key, SDL_KMOD_NONE, false);
-    for (bool down : {true, false}) {
+    constexpr bool keyStates[] = {true, false};
+    for (bool down : keyStates) {
         event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
         event.key.down = down;
         event.key.timestamp = SDL_GetTicksNS();
@@ -164,7 +165,8 @@ bool CheckGame(CGamePlayer &player)
     if (!SDL_getenv("BALLANCE_SMOKE_FULLSCREEN")) return true;
 
     const int driver = player.GetConfig().driver;
-    for (bool enter : {true, false}) {
+    constexpr bool fullscreenStates[] = {true, false};
+    for (bool enter : fullscreenStates) {
         int command = enter ? TT_PLAYER_COMMAND_GO_FULLSCREEN : TT_PLAYER_COMMAND_STOP_FULLSCREEN;
         if (!InterfaceManager::SendPlayerCommand(ctx, command) ||
             !WaitFor(player, enter ? "enter fullscreen" : "leave fullscreen", 10000, [&] {
