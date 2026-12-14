@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Ballanced · WebGPU</title>
+<style>
+body { margin:0; background:#111722; color:#edf0f4; font:16px system-ui }
+main { max-width:1100px; margin:auto; padding:1rem }
+header { display:flex; align-items:center; gap:1em; flex-wrap:wrap }
+strong { font-size:1.3rem; margin-right:auto }
+button,input::file-selector-button { font:inherit; background:#97e3df; border:none; padding:.5rem 1rem; border-radius:.35rem }
+button:disabled { opacity:.5 }
+canvas { display:block; margin:auto; width:min(100%, 110vh); height:auto; object-fit:contain; background:black; outline:none }
+#status { display:block; margin:1rem 0 }
+</style>
+<main>
+<header><strong>Ballanced · WebGPU</strong>
+<input type="file" id="folder" webkitdirectory multiple aria-label="Choose game folder" disabled>
+<button id="start" disabled>Start</button>
+<button id="fullscreen" disabled>Full screen</button></header>
+<output id="status" role="status">Loading Player…</output>
+<canvas tabindex="0" id="canvas" width="800" height="600"></canvas>
+</main>
+<script src="bootstrap.js"></script>
+<script async src="Player.js"></script>
+</html>

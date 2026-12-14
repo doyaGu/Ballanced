@@ -105,8 +105,16 @@ bool CheckGame(CGamePlayer &player)
         !Advance(player, 1000) || !capture("menu.bmp")) return false;
 
     SDL_Window *window = SDL_GetKeyboardFocus();
-    if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
     const bool zone = SDL_getenv("BALLANCE_SMOKE_ZONE") != nullptr;
+    // Keyboard events can address a single SDL window by ID in background
+    // test sessions. The zone picker always needs foreground mouse focus.
+    if (!window && !zone && SDL_getenv("BALLANCE_SMOKE_BACKGROUND_KEYS")) {
+        int count = 0;
+        SDL_Window **windows = SDL_GetWindows(&count);
+        if (windows && count == 1) window = windows[0];
+        SDL_free(windows);
+    }
+    if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
     if (!Press(player, window, SDL_SCANCODE_RETURN, 150) || !Advance(player, 1750)) return false;
     if (zone) {
         for (int i = 0; i < 2; ++i)

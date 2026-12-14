@@ -125,6 +125,13 @@ Player. Select the same combination when rebuilding the engine and Player.
 With one rasterizer the generated configuration selects it directly. NULL
 remains available for diagnostics through `--rasterizer null`.
 
+Enable `CKRE_BUILD_WEBGPU_RASTERIZER` to add WebGPU after OpenGL in automatic
+selection. Choose `wgpu-native` or `dawn` with `CKRE_WEBGPU_PROVIDER` and point
+`CKRE_WEBGPU_ROOT` at the corresponding SDK. See the
+[native build notes](Source/NeMo2/Source/RenderEngine/src/CKRasterizer/CKWebGPURasterizer/README.md)
+for runtime dependencies and the [Web Player guide](web/README.md) for
+Emscripten, browser tests and the private preload option.
+
 OpenGL builds use Python 3.9+ to generate embedded GLSL from the engine
 shader sources. No external shader compiler is required. To check a stage
 with game assets, run Player from its Bin directory with `--rasterizer opengl`,
@@ -155,6 +162,13 @@ To check automatic recovery
 in a dual-backend build use `--fallback` in place of `--rasterizer opengl`.
 `--video-driver N` checks the legacy index for OpenGL. For multi-config
 generators include the configuration folder in the executable path.
+
+Use `--rasterizer webgpu` to exercise WebGPU directly, or `--rasterizer auto
+--expected-auto webgpu` for a WebGPU-only build. In a modular three-driver
+build, `--webgpu-fallback` uses a temporary plugin directory without SDL_GPU
+or OpenGL and verifies both retries. For a background Level 01 test,
+`--background-keys` permits synthetic key events addressed to the sole SDL
+window by ID. Level 13 still requires keyboard and mouse focus.
 
 For Linux releases, keep vendor drivers and the OpenGL and Vulkan loaders
 outside the AppImage so that it uses the host graphics stack.

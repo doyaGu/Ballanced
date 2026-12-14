@@ -33,6 +33,11 @@ An existing `sdlgpu` selection stays explicit. To enable automatic selection
 permanently, set `Rasterizer = auto` in the Graphics section of Player.ini.
 Command-line selections and automatic retries apply to the current run only.
 
+Source builds can enable the [WebGPU rasterizer](Source/NeMo2/Source/RenderEngine/src/CKRasterizer/CKWebGPURasterizer/README.md)
+with Dawn or wgpu-native. Select it with `--rasterizer webgpu`. In automatic
+mode it follows SDL_GPU and OpenGL when compiled. See the [Web Player guide](web/README.md)
+to run the game in a browser with a local installation and persistent saves.
+
 ### Installation
 
 You need a legal copy of the original Ballance game. Each setup installs

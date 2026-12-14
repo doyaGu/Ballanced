@@ -25,10 +25,16 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
     parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
     parser.add_argument("--twilight-zone", action="store_true", help="use Level 13 and its mouse picker")
+    parser.add_argument("--background-keys", action="store_true",
+                        help="address synthetic keyboard events by window ID when focus is unavailable")
+    parser.add_argument("--expected-auto", choices=("sdlgpu", "opengl", "webgpu"), default="sdlgpu",
+                        help="first compiled backend expected for an automatic selection")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--rasterizer", choices=("opengl", "sdlgpu", "auto"))
+    selection.add_argument("--rasterizer", choices=("opengl", "sdlgpu", "webgpu", "auto"))
     selection.add_argument("--video-driver", type=int, help="legacy numeric OpenGL index")
     selection.add_argument("--fallback", action="store_true", help="make SDL_GPU unavailable in auto mode")
+    selection.add_argument("--webgpu-fallback", action="store_true",
+                           help="test automatic retries with only the WebGPU plugin available")
     args = parser.parse_args()
     stage = args.stage.resolve(strict=True)
     player = args.player.resolve(strict=True)
@@ -45,17 +51,27 @@ def main():
         composition = prepare_session(stage, session)
         config = session / "Player.ini"
         before = selector(config)
-        backend = "auto" if args.fallback else args.rasterizer or "opengl"
+        backend = "auto" if args.fallback or args.webgpu_fallback else args.rasterizer or "opengl"
+        engines = stage / "RenderEngines"
+        if args.webgpu_fallback:
+            # Exercise the real loader without modifying the installed plugins.
+            engines = session / "RenderEngines"
+            engines.mkdir(exist_ok=True)
+            for plugin in (stage / "RenderEngines").iterdir():
+                if plugin.is_file() and not any(name in plugin.name for name in
+                                                ("CKSdlGpuRasterizer", "CKGLRasterizer")):
+                    shutil.copyfile(plugin, engines / plugin.name)
         option = (f"--video-driver={args.video_driver}" if args.video_driver is not None
                   else f"--rasterizer={backend}")
         command = [str(player), f"--root-path={stage}", f"--cmo={composition}",
                    f"--config={config}", f"--log={output / 'Player.log'}", f"--data-path={session}",
-                   f"--render-engine-path={stage / 'RenderEngines'}", f"--manager-path={stage / 'Managers'}",
+                   f"--render-engine-path={engines}", f"--manager-path={stage / 'Managers'}",
                    f"--building-block-path={stage / 'BuildingBlocks'}", f"--plugin-path={stage / 'Plugins'}",
                    option, "--verbose"]
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
                    BALLANCE_SMOKE_SESSION=str(session))
         for key, enabled in (("BALLANCE_SMOKE_FULLSCREEN", args.fullscreen),
+                             ("BALLANCE_SMOKE_BACKGROUND_KEYS", args.background_keys),
                              ("BALLANCE_SMOKE_ZONE", args.twilight_zone)):
             if enabled:
                 env[key] = "1"
@@ -78,11 +94,14 @@ def main():
     log = (output / "Player.log").read_text(encoding="utf-8", errors="replace")
     drivers = re.findall(r"Render Driver Name: (\S+)", log)
     # Fullscreen transitions resume play but never select another device.
-    if args.fallback:
+    if args.webgpu_fallback:
+        valid = (drivers == ["webgpu"] and
+                 re.findall(r"Retrying with (\w+)", log) == ["OpenGL", "WebGPU"])
+    elif args.fallback:
         valid = drivers in (["sdlgpu", "opengl"], ["opengl"]) and log.count("Retrying with OpenGL") == 1
     else:
-        expected = "sdlgpu" if backend == "auto" else backend
-        valid = drivers == [expected] and "Retrying with OpenGL" not in log
+        expected = args.expected_auto if backend == "auto" else backend
+        valid = drivers == [expected] and "Retrying with " not in log
     if not valid or "Game is playing." not in log:
         raise SystemExit(f"Unexpected rasterizer or retry count. See {output / 'Player.log'}")
     for name in frames:

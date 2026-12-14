@@ -10,3 +10,11 @@ target_compile_features(PlayerRasterizerSmoke PRIVATE cxx_std_17)
 target_include_directories(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,INCLUDE_DIRECTORIES>")
 target_compile_definitions(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,COMPILE_DEFINITIONS>")
 target_link_libraries(PlayerRasterizerSmoke PRIVATE "$<TARGET_PROPERTY:Player,LINK_LIBRARIES>")
+
+# The D3D12 provider resolves DXC relative to the executable.
+get_property(_webgpu_runtime GLOBAL PROPERTY CKRE_WEBGPU_RUNTIME_FILES)
+if (_webgpu_runtime)
+    add_custom_command(TARGET PlayerRasterizerSmoke POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_webgpu_runtime} "$<TARGET_FILE_DIR:PlayerRasterizerSmoke>"
+        VERBATIM)
+endif ()

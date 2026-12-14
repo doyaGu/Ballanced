@@ -7,6 +7,22 @@
   },
   "configurePresets": [
     {
+      "name": "web-player",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/web-player",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": false,
+        "BALLANCE_BUILD_STATIC": true,
+        "CKRE_BUILD_WEBGPU_RASTERIZER": true,
+        "CKRE_WEBGPU_PROVIDER": "emdawnwebgpu",
+        "VXMATH_ENABLE_SIMD": false,
+        "CKRE_BUILD_GL_RASTERIZER": false,
+        "CKRE_BUILD_SDL_GPU_RASTERIZER": false
+      }
+    },
+    {
       "name": "windows-x86-base",
       "hidden": true,
       "generator": "Visual Studio 17 2022",
