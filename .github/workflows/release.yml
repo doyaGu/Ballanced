@@ -369,6 +369,13 @@ jobs:
         persist-credentials: false
         submodules: recursive
 
+    # Checkout registers the workspace under its temporary HOME. Later container
+    # steps use a different Git config and need access to the pinned repositories.
+    - name: Trust the Linux release checkout
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        git submodule foreach --quiet --recursive 'git config --global --add safe.directory "$PWD"'
+
     - name: Setup current wayland-scanner
       run: ./Source/NeMo2/cmake/SetupWaylandScanner.sh
 
