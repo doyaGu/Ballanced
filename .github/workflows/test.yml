@@ -87,7 +87,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.test == 'true' }}
     name: sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
-    runs-on: ${{ matrix.platform.os }}
+    runs-on: ${{ matrix.platform.name == 'macos-x64' && 'macos-26-intel' || matrix.platform.os }}
     timeout-minutes: 180
 
     strategy:
@@ -122,9 +122,7 @@ jobs:
       if: ${{ matrix.platform.name == 'macos-x64' && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
       shell: bash
       run: |
-        machine=$(/usr/bin/arch -x86_64 /usr/bin/uname -m)
-        echo "Rosetta reports: $machine"
-        test "$machine" = x86_64
+        test "$(uname -m)" = x86_64
 
     - name: Setup SDL3
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
@@ -134,7 +132,7 @@ jobs:
         version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
         cmake-arguments: ${{ matrix.platform.sdl_cmake_arguments }}
-        discriminator: ${{ matrix.platform.sdl_discriminator }}
+        discriminator: ${{ matrix.platform.sdl_discriminator }}${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-Intel' || '' }}
         build-type: Release
         install-linux-dependencies: true
 
@@ -142,7 +140,7 @@ jobs:
       if: ${{ (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
       id: cache-key
       run: |
-        $imageVersion = $env:ImageVersion
+        $imageVersion = $env:ImageVersion + '${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-intel' || '' }}'
         "prefix=ballance-build-v3-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/BallanceCompiler.cmake', 'cmake/BallanceLinkCache.cmake', 'Source/NeMo2/cmake/NeMo2Compiler.cmake', 'Source/NeMo2/cmake/NeMo2LinkCache.cmake', 'Source/NeMo2/cmake/NeMo2Modules.cmake', 'Source/NeMo2/cmake/NeMo2ModuleDependencies.json') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=test-v2-nemo-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
         "legacy-build=build-v2-nemo-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
