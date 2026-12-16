@@ -6,7 +6,7 @@
 #         -DSDL3_LIBRARY=<stage>/Bin/libSDL3.0.dylib
 #         -DAPP_OUTPUT=<path/to/Ballance Installer.app>
 #         [-DAPP_BUNDLE_IDENTIFIER=io.github.doyagu.ballance.installer]
-#         [-DAPP_SHORT_VERSION=0.2.0] [-DAPP_VERSION=0.2.0]
+#         [-DAPP_SHORT_VERSION=0.3.0] [-DAPP_VERSION=0.3.0]
 #         [-DAPP_MIN_MACOS_VERSION=13.0] [-DICON_SOURCE=<icon>]
 #         [-DSIGN_IDENTITY=-|NONE|<identity>]
 #         -P CreateMacOSInstaller.cmake
@@ -30,7 +30,7 @@ if (NOT DEFINED APP_BUNDLE_IDENTIFIER OR APP_BUNDLE_IDENTIFIER STREQUAL "")
     set(APP_BUNDLE_IDENTIFIER "io.github.doyagu.ballance.installer")
 endif ()
 if (NOT DEFINED APP_SHORT_VERSION OR APP_SHORT_VERSION STREQUAL "")
-    set(APP_SHORT_VERSION "0.2.0")
+    set(APP_SHORT_VERSION "0.3.0")
 endif ()
 if (NOT DEFINED APP_VERSION OR APP_VERSION STREQUAL "")
     set(APP_VERSION "${APP_SHORT_VERSION}")

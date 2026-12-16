@@ -8,8 +8,8 @@
 #         [-DAPP_NAME=Ballance]
 #         [-DAPP_DISPLAY_NAME=Ballance]
 #         [-DAPP_BUNDLE_IDENTIFIER=io.github.doyagu.ballance]
-#         [-DAPP_SHORT_VERSION=0.2.0]
-#         [-DAPP_VERSION=0.2.0.0]
+#         [-DAPP_SHORT_VERSION=0.3.0]
+#         [-DAPP_VERSION=0.3.0.0]
 #         [-DAPP_MIN_MACOS_VERSION=13.0]
 #         [-DSIGN_IDENTITY=-|NONE|<identity>]
 #         [-DREQUIRE_ASSETS=OFF|ON]
@@ -73,7 +73,7 @@ if (NOT DEFINED APP_BUNDLE_IDENTIFIER OR APP_BUNDLE_IDENTIFIER STREQUAL "")
     set(APP_BUNDLE_IDENTIFIER "io.github.doyagu.ballance")
 endif ()
 if (NOT DEFINED APP_SHORT_VERSION OR APP_SHORT_VERSION STREQUAL "")
-    set(APP_SHORT_VERSION "0.2.0")
+    set(APP_SHORT_VERSION "0.3.0")
 endif ()
 if (NOT DEFINED APP_VERSION OR APP_VERSION STREQUAL "")
     set(APP_VERSION "${APP_SHORT_VERSION}.0")
