@@ -1,0 +1,43 @@
+name: Retry interrupted nightly
+
+on:
+  workflow_run:
+    workflows: ["Build"]
+    types: [completed]
+    branches: [sdl]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retry only if every failed job lost its hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$RUN_ID"
+          jobs=$(gh api "$run/attempts/1/jobs?per_page=100" --paginate --jq '
+            .jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          if [[ -z "$jobs" ]]; then exit 0; fi
+          for job in $jobs; do
+            messages=$(gh api "$repo/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -Eq '^The (job was not acquired by Runner of type hosted|hosted runner lost communication with the server)' <<< "$messages"; then
+              echo "Job $job needs investigation. Leaving the run for review."
+              exit 0
+            fi
+          done
+          if [[ "$(gh api "$run" --jq '.run_attempt')" == 1 ]]; then
+            gh api --method POST "$run/rerun-failed-jobs"
+          fi
