@@ -1,0 +1,72 @@
+package org.ballanced.app;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Locale;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.DeflaterOutputStream;
+
+public final class GameProjectTest {
+    private static void put(File root, String name) throws IOException {
+        File file = new File(root, name);
+        Files.createDirectories(file.getParentFile().toPath());
+        Files.write(file.toPath(), new byte[]{1});
+    }
+
+    private static void levelTable(File root, int levels) throws IOException {
+        byte[] payload = ("Level_12.NMO\0" + (levels == 13 ? "Level_13.nmo\0" : ""))
+                .getBytes(StandardCharsets.US_ASCII);
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        try (DeflaterOutputStream out = new DeflaterOutputStream(packed)) { out.write(payload); }
+        byte[] bytes = levels == 13 ? packed.toByteArray() : payload;
+        ByteBuffer file = ByteBuffer.allocate(64 + bytes.length).order(ByteOrder.LITTLE_ENDIAN);
+        file.put("Nemo Fi\0".getBytes(StandardCharsets.US_ASCII));
+        file.putInt(16, 8).putInt(32, bytes.length).putInt(36, payload.length);
+        file.position(64).put(bytes);
+        Files.write(new File(root, "3D Entities/Levelinit.nmo").toPath(), file.array());
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length == 2) {
+            int levels = new GameProject(new File(args[0])).levels;
+            if (levels != Integer.parseInt(args[1])) throw new AssertionError(levels);
+            return;
+        }
+        File root = new File(args[0]);
+        for (String name : new String[]{"base.CMO", "database.tdb", "Sounds/test.wav", "Textures/test.bmp",
+                                        "3D Entities/Menu.nmo", "3D Entities/MenuLevel.nmo"})
+            put(root, name);
+        levelTable(root, 12);
+        for (int i = 1; i <= 5; ++i) put(root, "Text/Tutorial" + i + ".txt");
+        for (int i = 1; i <= 13; ++i) {
+            if (i == 13) {
+                levelTable(root, 13);
+                try {
+                    new GameProject(root);
+                    throw new AssertionError("Accepted 13-level menu without map");
+                } catch (IOException expected) {
+                    if (!expected.getMessage().contains("Level_13.NMO")) throw expected;
+                }
+            }
+            put(root, String.format(Locale.ROOT, "3D Entities/Level/level_%02d.nmo", i));
+            try {
+                if (new GameProject(root).levels != i || i < 12) throw new AssertionError(i);
+            } catch (IOException e) {
+                if (i >= 12) throw e;
+            }
+        }
+        if (Directions.joystick(.1f, .1f) != 0 || Directions.buttons(0, 0) != 0)
+            throw new AssertionError("dead zone");
+        int[] expected = {12, 8, 9, 4, 0, 1, 6, 2, 3};
+        for (int i = 0; i < 9; ++i) {
+            float x = (i % 3 - 1) * .8f, y = (i / 3 - 1) * .8f;
+            if (Directions.joystick(x, y) != expected[i] || Directions.buttons(x, y) != expected[i])
+                throw new AssertionError(i);
+        }
+        System.out.println("GameProject: incomplete, 12 and 13 levels, joystick and buttons passed");
+    }
+}
