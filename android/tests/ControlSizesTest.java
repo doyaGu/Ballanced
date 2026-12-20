@@ -12,8 +12,10 @@ public final class ControlSizesTest {
         if (split) {
             left = s.keyWidth + 4 * s.padding;
             right = Math.max(right, 2 * (s.keyWidth + s.padding));
-            leftHeight = 2 * (s.keyHeight + s.padding);
-            rightHeight += s.turnGap + s.keyHeight + 2 * s.padding;
+            leftHeight = 2 * (s.keyHeight + s.verticalPadding);
+            rightHeight += s.turnGap + s.keyHeight + 2 * s.verticalPadding;
+            if (s.bottom < s.edge || s.verticalPadding < s.padding || s.verticalPadding > 2 * s.padding)
+                throw new AssertionError("touch padding " + w + "x" + h);
             if (s.turnGap <= 0 || s.keyHeight <= 0 || s.keyWidth <= 0)
                 throw new AssertionError("movement " + w + "x" + h);
         }
@@ -32,10 +34,15 @@ public final class ControlSizesTest {
             }
         }
         s.measure(1440, 960, 2, true);
+        if (s.verticalPadding != 2 * s.padding || s.turnGap < 32)
+            throw new AssertionError("unused thumb space or reduced camera gap");
         int wide = s.keyWidth, tall = s.turnHeight, tool = s.toolHeight, pad = s.padSize;
         s.measure(840, 520, 2, true);
         if (s.keyWidth >= wide || s.turnHeight >= tall || s.toolHeight >= tool || s.padSize >= pad)
             throw new AssertionError("controls did not shrink with the safe area");
+        s.measure(840, 400, 2, true);
+        if (s.verticalPadding != s.padding || s.bottom != s.edge)
+            throw new AssertionError("expanded hit areas without spare height");
         s.measure(1800, 860, 2, true);
         int key = s.keyWidth, turn = s.turnWidth, toolbar = s.toolWidth;
         s.measure(960, 860, 2, true);

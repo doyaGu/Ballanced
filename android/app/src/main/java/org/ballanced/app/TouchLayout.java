@@ -73,12 +73,12 @@ final class TouchLayout extends FrameLayout {
         int left = Gravity.BOTTOM | Gravity.LEFT, right = Gravity.BOTTOM | Gravity.RIGHT;
         int camera = s.bottom;
         if (split) {
-            int p = s.padding;
-            vertical.setPadding(2 * p, p, 2 * p, p);
-            horizontal.setPadding(p, p, p, p);
-            place(vertical, left, s.keyWidth + 4 * p, 2 * (s.keyHeight + p), s.bottom);
-            place(horizontal, right, 2 * (s.keyWidth + p), s.keyHeight + 2 * p, s.bottom);
-            camera += s.keyHeight + 2 * p + s.turnGap;
+            int px = s.padding, py = s.verticalPadding;
+            vertical.setPadding(2 * px, py, 2 * px, py);
+            horizontal.setPadding(px, py, px, py);
+            place(vertical, left, s.keyWidth + 4 * px, 2 * (s.keyHeight + py), s.bottom);
+            place(horizontal, right, 2 * (s.keyWidth + px), s.keyHeight + 2 * py, s.bottom);
+            camera += s.keyHeight + 2 * py + s.turnGap;
         } else {
             place(pad, left, s.padSize, s.padSize, s.bottom);
         }

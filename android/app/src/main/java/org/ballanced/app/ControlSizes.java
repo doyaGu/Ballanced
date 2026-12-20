@@ -3,7 +3,7 @@ package org.ballanced.app;
 /** Pixel dimensions within the window's safe rectangle. */
 final class ControlSizes {
     int edge, bottom, toolWidth, toolHeight, turnWidth, turnHeight;
-    int keyWidth, keyHeight, padding, turnGap, padSize;
+    int keyWidth, keyHeight, padding, verticalPadding, turnGap, padSize;
 
     private static int clamp(int value, float density, int min, int max) {
         return Math.max(Math.round(min * density), Math.min(Math.round(max * density), value));
@@ -34,6 +34,10 @@ final class ControlSizes {
         padSize = Math.min(room, Math.min(column, clamp(h * 2 / 5, density, 144, 200)));
         int stack = split ? 2 * padding + Math.max(2 * keyHeight, keyHeight + turnGap + 2 * turnHeight)
                 : Math.max(padSize, 2 * turnHeight);
-        bottom = edge + Math.min(room - stack, clamp(h / 10, density, 12, 60));
+        // Expand both ends of the hit area without taking space from the camera gap.
+        int spare = room - stack;
+        int extra = split ? Math.min(padding, spare / 2) : 0;
+        verticalPadding = padding + extra;
+        bottom = edge + Math.min(spare - 2 * extra, Math.max(0, clamp(h / 10, density, 12, 60) - extra));
     }
 }
