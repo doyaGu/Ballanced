@@ -1,9 +1,11 @@
 package org.ballanced.app;
 
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -19,7 +21,7 @@ public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
     private static final int KEY_PADDING = 12, TURN_GAP = 16;
     private ControlPad pad;
-    private LinearLayout vertical, horizontal, actions;
+    private LinearLayout vertical, horizontal, actions, options;
     private int levels;
     private int layout;
 
@@ -131,22 +133,54 @@ public final class BallancedActivity extends ProjectActivity {
         pad.setVisibility(layout == KEYS ? View.GONE : View.VISIBLE);
         vertical.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
         horizontal.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
-        // Leave room for the top controls and the three rows on the right on short screens.
-        int bottom = dp(76), padding = layout == KEYS ? dp(KEY_PADDING) : 0;
-        if (layout == KEYS) {
-            int available = getResources().getDisplayMetrics().heightPixels - dp(21 + 52 + 8 + 55 + 58 + TURN_GAP + KEY_PADDING + 68);
-            bottom = Math.max(dp(24), Math.min(bottom, available));
-        }
-        // Expand the touch targets without moving the visible arrows.
-        ((FrameLayout.LayoutParams) vertical.getLayoutParams()).bottomMargin = bottom - padding;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) actions.getLayoutParams();
-        params.bottomMargin = bottom - padding;
-        params.rightMargin = dp(14) - padding;
         toggle.setText(layout == STICK ? "Keys" : layout == KEYS ? "D-pad" : "Stick");
     }
 
+    private void resizeControls() {
+        WindowInsets insets = stage.getRootWindowInsets();
+        if (insets == null) return;
+        int right = dp(14);
+        int bottom = dp(76);
+        if (layout == KEYS) {
+            right = Math.max(right, insets.getSystemWindowInsetRight());
+            int width = stage.getWidth() - right - Math.max(dp(14), insets.getSystemWindowInsetLeft());
+            int height = stage.getHeight() - insets.getSystemWindowInsetTop() - insets.getSystemWindowInsetBottom();
+            int padding = dp(KEY_PADDING);
+            int safeBottom = Math.max(dp(12), insets.getSystemWindowInsetBottom());
+            // Reserve the measured toolbar and camera rows before sizing the movement keys.
+            int available = stage.getHeight() - options.getBottom() - dp(8 + TURN_GAP)
+                    - actions.getChildAt(0).getHeight() - actions.getChildAt(1).getHeight();
+            int w = Math.min(width / 10, Math.round(height * .23f));
+            w = Math.min(width / 6, Math.max(dp(76), Math.min(dp(96), w)));
+            int h = Math.max(dp(68), Math.min(dp(88), height / 5));
+            h = Math.max(dp(48), Math.min(h, available - safeBottom - 2 * padding));
+            LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) horizontal.getLayoutParams();
+            if (row.width != 2 * (w + padding) || row.height != h + 2 * padding) {
+                row.width = 2 * (w + padding);
+                row.height = h + 2 * padding;
+                horizontal.setLayoutParams(row);
+            }
+            bottom = Math.max(safeBottom, Math.min(bottom - padding, available - h - 2 * padding));
+            right -= padding;
+        }
+        FrameLayout.LayoutParams left = (FrameLayout.LayoutParams) vertical.getLayoutParams();
+        if (left.bottomMargin != bottom) {
+            left.bottomMargin = bottom;
+            vertical.setLayoutParams(left);
+        }
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) actions.getLayoutParams();
+        if (params.bottomMargin != bottom || params.rightMargin != right) {
+            params.bottomMargin = bottom;
+            params.rightMargin = right;
+            actions.setLayoutParams(params);
+        }
+    }
+
     @Override protected void controls(File file) {
-        layout = getPreferences(0).getInt("layout", getPreferences(0).getBoolean("buttons", false) ? DPAD : STICK);
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        layout = preferences.getInt("layout", KEYS);
+        if (!preferences.contains("layout") && preferences.contains("buttons"))
+            layout = preferences.getBoolean("buttons", false) ? DPAD : STICK;
         pad = new ControlPad(this, view);
         int edge = Math.min(dp(176), getResources().getDisplayMetrics().heightPixels * 37 / 100);
         place(pad, Gravity.BOTTOM | Gravity.START, edge, edge);
@@ -170,20 +204,20 @@ public final class BallancedActivity extends ProjectActivity {
         actions.addView(turns, -2, -2);
         horizontal = new LinearLayout(this);
         horizontal.setPadding(padding, padding, padding, padding);
-        horizontal.addView(arrow("←"), dp(72), dp(68));
-        horizontal.addView(arrow("→"), dp(72), dp(68));
+        horizontal.addView(arrow("←"), new LinearLayout.LayoutParams(0, -1, 1));
+        horizontal.addView(arrow("→"), new LinearLayout.LayoutParams(0, -1, 1));
         bindArrows(horizontal, Directions.LEFT, Directions.RIGHT);
         LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
         row.topMargin = dp(TURN_GAP);
         actions.addView(horizontal, row);
         place(actions, Gravity.BOTTOM | Gravity.RIGHT, -2, -2);
-        LinearLayout options = new LinearLayout(this);
+        options = new LinearLayout(this);
         Button toggle = button("", () -> {});
         showLayout(toggle);
         toggle.setOnClickListener(v -> {
             layout = layout == DPAD ? STICK : layout + 1;
             showLayout(toggle);
-            getPreferences(0).edit().putInt("layout", layout).apply();
+            preferences.edit().putInt("layout", layout).apply();
         });
         style(toggle);
         LinearLayout tools = new LinearLayout(this);
@@ -196,6 +230,10 @@ public final class BallancedActivity extends ProjectActivity {
         options.addView(hold("Skip", down -> view.sendKey(20, down)), dp(62), dp(52));
         options.addView(hold("Pause", down -> view.sendKey(41, down)), dp(62), dp(52));
         place(options, Gravity.TOP | Gravity.END, -2, -2);
+        stage.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.post(() -> {
+                    if (v == stage && v.isAttachedToWindow()) resizeControls();
+                }));
         if (levels > 0) Toast.makeText(this, "Detected " + levels + " levels", Toast.LENGTH_SHORT).show();
     }
 
