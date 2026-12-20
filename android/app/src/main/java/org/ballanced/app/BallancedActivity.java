@@ -16,9 +16,11 @@ import java.util.ArrayList;
 import java.util.function.Consumer;
 
 public final class BallancedActivity extends ProjectActivity {
+    private static final int STICK = 0, KEYS = 1, DPAD = 2;
     private ControlPad pad;
+    private FrameLayout arrows;
     private int levels;
-    private boolean buttons;
+    private int layout;
 
     @Override protected String title() { return "Ballanced"; }
     @Override protected String projectLibrary() { return "ballanced"; }
@@ -79,11 +81,37 @@ public final class BallancedActivity extends ProjectActivity {
         stage.addView(child, params);
     }
 
+    private void arrow(String label, int direction, int gravity, int size) {
+        Button key = hold(label, down -> {
+            if (layout == KEYS) pad.key(direction, down);
+        });
+        key.setTextSize(24);
+        key.setPadding(0, 0, 0, 0);
+        key.setBackgroundTintList(new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{0xe244b6a3, 0xbf17273b}));
+        arrows.addView(key, new FrameLayout.LayoutParams(size, size, gravity));
+    }
+
+    private void showLayout(Button toggle) {
+        pad.setButtons(layout == DPAD);
+        arrows.setPressed(false);
+        pad.setVisibility(layout == KEYS ? View.GONE : View.VISIBLE);
+        arrows.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
+        toggle.setText(layout == STICK ? "Keys" : layout == KEYS ? "D-pad" : "Stick");
+    }
+
     @Override protected void controls(File file) {
-        buttons = getPreferences(0).getBoolean("buttons", false);
-        pad = new ControlPad(this, view, buttons);
+        layout = getPreferences(0).getInt("layout", getPreferences(0).getBoolean("buttons", false) ? DPAD : STICK);
+        pad = new ControlPad(this, view);
         int edge = Math.min(dp(176), getResources().getDisplayMetrics().heightPixels * 37 / 100);
         place(pad, Gravity.BOTTOM | Gravity.START, edge, edge);
+        arrows = new FrameLayout(this);
+        arrows.setClickable(true);
+        arrow("↑", Directions.UP, Gravity.TOP | Gravity.CENTER_HORIZONTAL, edge / 3);
+        arrow("↓", Directions.DOWN, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, edge / 3);
+        arrow("←", Directions.LEFT, Gravity.LEFT | Gravity.CENTER_VERTICAL, edge / 3);
+        arrow("→", Directions.RIGHT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, edge / 3);
+        place(arrows, Gravity.BOTTOM | Gravity.START, edge, edge);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.addView(hold("Hold for top view", down -> view.sendKey(44, down)), dp(144), dp(55));
@@ -93,12 +121,12 @@ public final class BallancedActivity extends ProjectActivity {
         actions.addView(turns);
         place(actions, Gravity.BOTTOM | Gravity.END, -2, -2);
         LinearLayout options = new LinearLayout(this);
-        Button toggle = button(buttons ? "Stick" : "D-pad", () -> {});
+        Button toggle = button("", () -> {});
+        showLayout(toggle);
         toggle.setOnClickListener(v -> {
-            buttons = !buttons;
-            pad.setButtons(buttons);
-            getPreferences(0).edit().putBoolean("buttons", buttons).apply();
-            toggle.setText(buttons ? "Stick" : "D-pad");
+            layout = layout == DPAD ? STICK : layout + 1;
+            showLayout(toggle);
+            getPreferences(0).edit().putInt("layout", layout).apply();
         });
         style(toggle);
         LinearLayout tools = new LinearLayout(this);
@@ -117,6 +145,7 @@ public final class BallancedActivity extends ProjectActivity {
     @Override protected void releaseControls() {
         if (pad == null) return;
         pad.reset();
+        arrows.setPressed(false);
         view.sendKey(44, false);
         view.sendKey(40, false);
         view.sendKey(20, false);

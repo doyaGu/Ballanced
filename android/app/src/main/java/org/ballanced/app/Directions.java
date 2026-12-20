@@ -9,7 +9,7 @@ final class Directions {
             LEFT, LEFT | UP, UP, UP | RIGHT};
 
     // Touch events run on the UI thread. CK samples the latest state once per frame.
-    private int movement, tap, turn;
+    private int movement, tap, turn, held;
     private float rate, phase;
 
     synchronized void move(int direction, float radius) {
@@ -26,12 +26,25 @@ final class Directions {
         movement = 0; // Preserve a short tap until the first poll.
     }
 
+    synchronized void key(int direction, boolean down) {
+        held = down ? held | direction : held & ~direction;
+        if (held == 0) {
+            lift();
+            return;
+        }
+        // Opposite keys cancel only their own axis.
+        int active = held;
+        if ((active & (LEFT | RIGHT)) == (LEFT | RIGHT)) active &= ~(LEFT | RIGHT);
+        if ((active & (UP | DOWN)) == (UP | DOWN)) active &= ~(UP | DOWN);
+        move(active, 1);
+    }
+
     synchronized void turn(int direction) {
         turn = direction;
     }
 
     synchronized void reset() {
-        movement = tap = turn = 0;
+        movement = tap = turn = held = 0;
     }
 
     synchronized int poll(int previous) {

@@ -86,6 +86,7 @@ public final class GameProjectTest {
             throw new AssertionError("reversal or button transition");
         checkControls();
         checkStickTravel();
+        checkIndependentKeys();
         System.out.println("GameProject: incomplete, 12 and 13 levels, joystick, buttons and camera controls passed");
     }
 
@@ -116,6 +117,30 @@ public final class GameProjectTest {
         keys.turn(right);
         keys.reset();
         if (keys.poll(0) != 0) throw new AssertionError("cancel both touches");
+    }
+
+    private static void checkIndependentKeys() {
+        Directions keys = new Directions();
+        int down = Directions.DOWN, left = Directions.LEFT, right = Directions.RIGHT;
+        keys.key(down, true);
+        if (keys.poll(0) != down || keys.poll(down) != down) throw new AssertionError("hold straight");
+        keys.key(left, true);
+        if (keys.poll(down) != (down | left)) throw new AssertionError("two-key diagonal");
+        keys.key(right, true);
+        if (keys.poll(down | left) != down) throw new AssertionError("opposite keys");
+        keys.key(left, false);
+        if (keys.poll(down) != (down | right)) throw new AssertionError("restore held key");
+        keys.key(down, false);
+        if (keys.poll(down | right) != right) throw new AssertionError("release first finger");
+        keys.key(right, false);
+        if (keys.poll(right) != 0) throw new AssertionError("release last finger");
+        keys.key(left, true);
+        keys.key(left, false);
+        if (keys.poll(0) != left || keys.poll(left) != 0) throw new AssertionError("tap");
+        keys.key(right, true);
+        keys.reset();
+        keys.key(down, true);
+        if (keys.poll(0) != down) throw new AssertionError("stale key after reset");
     }
 
     private static void checkStickTravel() {

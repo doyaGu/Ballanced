@@ -15,10 +15,9 @@ final class ControlPad extends View {
     private boolean buttons;
     private float x, y;
 
-    ControlPad(Context context, NemoView target, boolean buttons) {
+    ControlPad(Context context, NemoView target) {
         super(context);
         target.setKeySource(Directions.SCANS, keys::poll);
-        this.buttons = buttons;
         setContentDescription("Move");
     }
 
@@ -26,6 +25,10 @@ final class ControlPad extends View {
         reset();
         buttons = value;
         invalidate();
+    }
+
+    void key(int direction, boolean pressed) {
+        keys.key(direction, pressed);
     }
 
     void turn(int direction, boolean pressed) {
