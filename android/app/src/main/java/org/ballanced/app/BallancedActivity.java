@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 
 public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
+    private static final int KEY_PADDING = 12, TURN_GAP = 16;
     private ControlPad pad;
     private LinearLayout vertical, horizontal, actions;
     private int levels;
@@ -101,15 +102,13 @@ public final class BallancedActivity extends ProjectActivity {
         pair.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
             if (layout != KEYS) return false;
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (event.getX() < a.getLeft() || event.getX() >= b.getRight() ||
-                        event.getY() < a.getTop() || event.getY() >= b.getBottom()) return false;
-                v.requestUnbufferedDispatch(event);
-            } else if (!a.isPressed() && !b.isPressed()) return true;
+            if (action == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(event);
+            else if (!a.isPressed() && !b.isPressed()) return true;
 
             int pressed = 0;
             if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
-                int edge = across ? b.getLeft() : b.getTop();
+                // Split the entire touch area, including the gap between the arrows.
+                int edge = across ? (a.getRight() + b.getLeft()) / 2 : (a.getBottom() + b.getTop()) / 2;
                 if (event.getPointerCount() == 1 && action == MotionEvent.ACTION_MOVE)
                     edge += a.isPressed() ? slop : -slop;
                 for (int i = 0; i < event.getPointerCount(); ++i) {
@@ -133,13 +132,16 @@ public final class BallancedActivity extends ProjectActivity {
         vertical.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
         horizontal.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
         // Leave room for the top controls and the three rows on the right on short screens.
-        int bottom = dp(76);
+        int bottom = dp(76), padding = layout == KEYS ? dp(KEY_PADDING) : 0;
         if (layout == KEYS) {
-            int available = getResources().getDisplayMetrics().heightPixels - dp(21 + 52 + 8 + 55 + 58 + 10 + 68);
+            int available = getResources().getDisplayMetrics().heightPixels - dp(21 + 52 + 8 + 55 + 58 + TURN_GAP + KEY_PADDING + 68);
             bottom = Math.max(dp(24), Math.min(bottom, available));
         }
-        ((FrameLayout.LayoutParams) vertical.getLayoutParams()).bottomMargin = bottom;
-        ((FrameLayout.LayoutParams) actions.getLayoutParams()).bottomMargin = bottom;
+        // Expand the touch targets without moving the visible arrows.
+        ((FrameLayout.LayoutParams) vertical.getLayoutParams()).bottomMargin = bottom - padding;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) actions.getLayoutParams();
+        params.bottomMargin = bottom - padding;
+        params.rightMargin = dp(14) - padding;
         toggle.setText(layout == STICK ? "Keys" : layout == KEYS ? "D-pad" : "Stick");
     }
 
@@ -151,6 +153,8 @@ public final class BallancedActivity extends ProjectActivity {
         vertical = new LinearLayout(this);
         vertical.setOrientation(LinearLayout.VERTICAL);
         vertical.setGravity(Gravity.CENTER_HORIZONTAL);
+        int padding = dp(KEY_PADDING);
+        vertical.setPadding(0, padding, 0, padding);
         vertical.addView(arrow("↑"), dp(88), dp(68));
         vertical.addView(arrow("↓"), dp(88), dp(68));
         bindArrows(vertical, Directions.UP, Directions.DOWN);
@@ -158,17 +162,20 @@ public final class BallancedActivity extends ProjectActivity {
         actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        actions.setGravity(Gravity.CENTER_HORIZONTAL);
         actions.addView(hold("Hold for top view", down -> view.sendKey(44, down)), dp(144), dp(55));
         LinearLayout turns = new LinearLayout(this);
         turns.addView(hold("Turn L", down -> pad.turn(Directions.LEFT, down)), dp(72), dp(58));
         turns.addView(hold("Turn R", down -> pad.turn(Directions.RIGHT, down)), dp(72), dp(58));
-        actions.addView(turns);
+        actions.addView(turns, -2, -2);
         horizontal = new LinearLayout(this);
-        horizontal.setPadding(0, dp(10), 0, 0);
+        horizontal.setPadding(padding, padding, padding, padding);
         horizontal.addView(arrow("←"), dp(72), dp(68));
         horizontal.addView(arrow("→"), dp(72), dp(68));
         bindArrows(horizontal, Directions.LEFT, Directions.RIGHT);
-        actions.addView(horizontal);
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
+        row.topMargin = dp(TURN_GAP);
+        actions.addView(horizontal, row);
         place(actions, Gravity.BOTTOM | Gravity.RIGHT, -2, -2);
         LinearLayout options = new LinearLayout(this);
         Button toggle = button("", () -> {});
