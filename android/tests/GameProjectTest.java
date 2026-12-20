@@ -84,7 +84,37 @@ public final class GameProjectTest {
                 Directions.buttons(.8f, .32f, diagonal) != diagonal || Directions.buttons(.8f, .25f, diagonal) != right ||
                 Directions.buttons(0, 0, right) != 0 || Directions.buttons(1.1f, 0, right) != 0)
             throw new AssertionError("reversal or button transition");
-        System.out.println("GameProject: incomplete, 12 and 13 levels, joystick and buttons passed");
+        checkControls();
+        System.out.println("GameProject: incomplete, 12 and 13 levels, joystick, buttons and camera controls passed");
+    }
+
+    private static void checkControls() {
+        Directions keys = new Directions();
+        int left = Directions.LEFT, right = Directions.RIGHT, down = Directions.DOWN;
+        int turnRight = Directions.SHIFT | right;
+        keys.move(down);
+        if (keys.poll(0) != down) throw new AssertionError("start moving");
+        keys.turn(right);
+        if (keys.poll(down) != turnRight) throw new AssertionError("turn while moving");
+        keys.move(left | down);
+        if (keys.poll(turnRight) != (left | down)) throw new AssertionError("resume latest direction");
+        keys.turn(right);
+        if (keys.poll(left | down) != 0) throw new AssertionError("release opposite arrow");
+        keys.lift();
+        if (keys.poll(0) != turnRight || keys.poll(turnRight) != 0) throw new AssertionError("lift during turn");
+
+        keys.move(right);
+        keys.move(left);
+        if (keys.poll(0) != left) throw new AssertionError("fast reversal");
+        keys.move(0);
+        if (keys.poll(left) != 0) throw new AssertionError("center");
+        keys.move(right);
+        keys.lift();
+        if (keys.poll(0) != right || keys.poll(right) != 0) throw new AssertionError("short tap");
+        keys.move(left);
+        keys.turn(right);
+        keys.reset();
+        if (keys.poll(0) != 0) throw new AssertionError("cancel both touches");
     }
 
     private static int stick(double angle, int previous) {

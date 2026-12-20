@@ -10,15 +10,14 @@ import org.nemo2.android.NemoView;
 
 final class ControlPad extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final NemoView target;
-    private final boolean[] held = new boolean[5];
-    private int pointer = -1, movement, turn, heldTurns;
+    private final Directions keys = new Directions();
+    private int pointer = -1, movement;
     private boolean buttons;
     private float x, y;
 
     ControlPad(Context context, NemoView target, boolean buttons) {
         super(context);
-        this.target = target;
+        target.setKeySource(Directions.SCANS, keys::poll);
         this.buttons = buttons;
         setContentDescription("Move");
     }
@@ -29,35 +28,12 @@ final class ControlPad extends View {
         invalidate();
     }
 
-    private void key(int index, int code, boolean down) {
-        if (held[index] == down) return;
-        held[index] = down;
-        target.sendKey(code, down);
-    }
-
-    private void apply() {
-        int direction = turn == 0 ? movement : turn;
-        for (int i = 0; i < 4; ++i)
-            if ((direction & (1 << i)) == 0) key(i, Directions.SCANS[i], false);
-        key(4, 225, turn != 0);
-        for (int i = 0; i < 4; ++i)
-            if ((direction & (1 << i)) != 0) key(i, Directions.SCANS[i], true);
-        invalidate();
-    }
-
     void turn(int direction, boolean pressed) {
-        if (pressed) {
-            heldTurns |= direction;
-            turn = direction;
-        } else {
-            heldTurns &= ~direction;
-            turn = heldTurns;
-        }
-        apply();
+        if (pressed) keys.turn(direction);
     }
 
     void reset() {
-        turn = heldTurns = 0;
+        keys.reset();
         clearPointer();
     }
 
@@ -65,7 +41,7 @@ final class ControlPad extends View {
         pointer = -1;
         movement = 0;
         x = y = 0;
-        apply();
+        invalidate();
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -74,8 +50,13 @@ final class ControlPad extends View {
             pointer = event.getPointerId(0);
             requestUnbufferedDispatch(event);
         }
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP ||
+        if (action == MotionEvent.ACTION_CANCEL) {
+            reset();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP ||
                 (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) == pointer)) {
+            keys.lift();
             clearPointer();
             return true;
         }
@@ -87,7 +68,8 @@ final class ControlPad extends View {
         int direction = buttons ? Directions.buttons(x, y, movement) : Directions.joystick(x, y, movement);
         if (direction != movement) {
             movement = direction;
-            apply();
+            keys.move(direction);
+            invalidate();
         } else if (!buttons) invalidate();
         return true;
     }

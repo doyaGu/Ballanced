@@ -3,9 +3,43 @@ package org.ballanced.app;
 /** Convert screen coordinates to the four independent direction keys. */
 final class Directions {
     static final int RIGHT = 1, DOWN = 2, LEFT = 4, UP = 8;
-    static final int[] SCANS = {79, 81, 80, 82};
+    static final int SHIFT = 16;
+    static final int[] SCANS = {79, 81, 80, 82, 225};
     static final int[] SECTORS = {RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT,
             LEFT, LEFT | UP, UP, UP | RIGHT};
+
+    // Touch events run on the UI thread. CK samples the latest state once per frame.
+    private int movement, tap, turn;
+
+    synchronized void move(int direction) {
+        tap = movement == 0 ? direction : 0;
+        movement = direction;
+    }
+
+    synchronized void lift() {
+        movement = 0; // Preserve a short tap until the first poll.
+    }
+
+    synchronized void turn(int direction) {
+        turn = direction;
+    }
+
+    synchronized void reset() {
+        movement = tap = turn = 0;
+    }
+
+    synchronized int poll(int previous) {
+        int direction = movement != 0 ? movement : tap;
+        tap = 0;
+        if (turn == 0) return direction;
+        // CK keeps a released arrow pressed through the current input poll.
+        // Release the opposite arrow before issuing a one-frame camera shortcut.
+        int opposite = turn == RIGHT ? LEFT : RIGHT;
+        if ((previous & opposite) != 0) return 0;
+        int shortcut = SHIFT | turn;
+        turn = 0;
+        return shortcut;
+    }
 
     static int joystick(float x, float y, int previous) {
         float deadZone = previous == 0 ? .18f : .15f;
