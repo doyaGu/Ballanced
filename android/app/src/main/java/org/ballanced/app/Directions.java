@@ -26,8 +26,8 @@ final class Directions {
         movement = 0; // Preserve a short tap until the first poll.
     }
 
-    synchronized void key(int direction, boolean down) {
-        held = down ? held | direction : held & ~direction;
+    synchronized void setKeys(int axis, int pressed) {
+        held = (held & ~axis) | pressed;
         if (held == 0) {
             lift();
             return;

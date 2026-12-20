@@ -81,15 +81,48 @@ public final class BallancedActivity extends ProjectActivity {
         stage.addView(child, params);
     }
 
-    private Button arrow(String label, int direction) {
-        Button key = hold(label, down -> {
-            if (layout == KEYS) pad.key(direction, down);
-        });
+    private Button arrow(String label) {
+        Button key = new Button(this);
+        key.setText(label);
+        style(key);
+        key.setClickable(false); // The pair owns the gesture across both buttons.
+        key.setFocusable(false);
         key.setTextSize(24);
         key.setPadding(0, 0, 0, 0);
         key.setBackgroundTintList(new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{0xe244b6a3, 0xbf17273b}));
         return key;
+    }
+
+    private void bindArrows(LinearLayout pair, int first, int second) {
+        View a = pair.getChildAt(0), b = pair.getChildAt(1);
+        boolean across = pair.getOrientation() == LinearLayout.HORIZONTAL;
+        int slop = dp(4);
+        pair.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (layout != KEYS) return false;
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (event.getX() < a.getLeft() || event.getX() >= b.getRight() ||
+                        event.getY() < a.getTop() || event.getY() >= b.getBottom()) return false;
+                v.requestUnbufferedDispatch(event);
+            } else if (!a.isPressed() && !b.isPressed()) return true;
+
+            int pressed = 0;
+            if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
+                int edge = across ? b.getLeft() : b.getTop();
+                if (event.getPointerCount() == 1 && action == MotionEvent.ACTION_MOVE)
+                    edge += a.isPressed() ? slop : -slop;
+                for (int i = 0; i < event.getPointerCount(); ++i) {
+                    if (action == MotionEvent.ACTION_POINTER_UP && i == event.getActionIndex()) continue;
+                    float position = across ? event.getX(i) : event.getY(i);
+                    pressed |= position < edge ? first : second;
+                }
+            }
+            a.setPressed((pressed & first) != 0);
+            b.setPressed((pressed & second) != 0);
+            pad.setKeys(first | second, pressed);
+            return true;
+        });
     }
 
     private void showLayout(Button toggle) {
@@ -118,8 +151,9 @@ public final class BallancedActivity extends ProjectActivity {
         vertical = new LinearLayout(this);
         vertical.setOrientation(LinearLayout.VERTICAL);
         vertical.setGravity(Gravity.CENTER_HORIZONTAL);
-        vertical.addView(arrow("↑", Directions.UP), dp(88), dp(68));
-        vertical.addView(arrow("↓", Directions.DOWN), dp(88), dp(68));
+        vertical.addView(arrow("↑"), dp(88), dp(68));
+        vertical.addView(arrow("↓"), dp(88), dp(68));
+        bindArrows(vertical, Directions.UP, Directions.DOWN);
         place(vertical, Gravity.BOTTOM | Gravity.LEFT, dp(144), -2);
         actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
@@ -131,8 +165,9 @@ public final class BallancedActivity extends ProjectActivity {
         actions.addView(turns);
         horizontal = new LinearLayout(this);
         horizontal.setPadding(0, dp(10), 0, 0);
-        horizontal.addView(arrow("←", Directions.LEFT), dp(72), dp(68));
-        horizontal.addView(arrow("→", Directions.RIGHT), dp(72), dp(68));
+        horizontal.addView(arrow("←"), dp(72), dp(68));
+        horizontal.addView(arrow("→"), dp(72), dp(68));
+        bindArrows(horizontal, Directions.LEFT, Directions.RIGHT);
         actions.addView(horizontal);
         place(actions, Gravity.BOTTOM | Gravity.RIGHT, -2, -2);
         LinearLayout options = new LinearLayout(this);

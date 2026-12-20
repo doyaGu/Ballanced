@@ -27,8 +27,8 @@ final class ControlPad extends View {
         invalidate();
     }
 
-    void key(int direction, boolean pressed) {
-        keys.key(direction, pressed);
+    void setKeys(int axis, int pressed) {
+        keys.setKeys(axis, pressed);
     }
 
     void turn(int direction, boolean pressed) {

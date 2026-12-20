@@ -121,25 +121,33 @@ public final class GameProjectTest {
 
     private static void checkIndependentKeys() {
         Directions keys = new Directions();
-        int down = Directions.DOWN, left = Directions.LEFT, right = Directions.RIGHT;
-        keys.key(down, true);
+        int up = Directions.UP, down = Directions.DOWN, left = Directions.LEFT, right = Directions.RIGHT;
+        int vertical = up | down, horizontal = left | right;
+        keys.setKeys(vertical, down);
         if (keys.poll(0) != down || keys.poll(down) != down) throw new AssertionError("hold straight");
-        keys.key(left, true);
+        keys.setKeys(horizontal, left);
         if (keys.poll(down) != (down | left)) throw new AssertionError("two-key diagonal");
-        keys.key(right, true);
+        keys.setKeys(horizontal, right);
+        if (keys.poll(down | left) != (down | right)) throw new AssertionError("slide across");
+        keys.setKeys(vertical, up);
+        if (keys.poll(down | right) != (up | right)) throw new AssertionError("slide up");
+        keys.setKeys(horizontal, left);
+        keys.setKeys(vertical, down);
+        if (keys.poll(up | right) != (down | left)) throw new AssertionError("reverse both axes");
+        keys.setKeys(horizontal, left | right);
         if (keys.poll(down | left) != down) throw new AssertionError("opposite keys");
-        keys.key(left, false);
+        keys.setKeys(horizontal, right);
         if (keys.poll(down) != (down | right)) throw new AssertionError("restore held key");
-        keys.key(down, false);
+        keys.setKeys(vertical, 0);
         if (keys.poll(down | right) != right) throw new AssertionError("release first finger");
-        keys.key(right, false);
+        keys.setKeys(horizontal, 0);
         if (keys.poll(right) != 0) throw new AssertionError("release last finger");
-        keys.key(left, true);
-        keys.key(left, false);
+        keys.setKeys(horizontal, left);
+        keys.setKeys(horizontal, 0);
         if (keys.poll(0) != left || keys.poll(left) != 0) throw new AssertionError("tap");
-        keys.key(right, true);
+        keys.setKeys(horizontal, right);
         keys.reset();
-        keys.key(down, true);
+        keys.setKeys(vertical, down);
         if (keys.poll(0) != down) throw new AssertionError("stale key after reset");
     }
 
