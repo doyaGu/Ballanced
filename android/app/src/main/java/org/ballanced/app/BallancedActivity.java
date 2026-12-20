@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
     private ControlPad pad;
-    private FrameLayout arrows;
+    private LinearLayout vertical, horizontal, actions;
     private int levels;
     private int layout;
 
@@ -81,7 +81,7 @@ public final class BallancedActivity extends ProjectActivity {
         stage.addView(child, params);
     }
 
-    private void arrow(String label, int direction, int gravity, int size) {
+    private Button arrow(String label, int direction) {
         Button key = hold(label, down -> {
             if (layout == KEYS) pad.key(direction, down);
         });
@@ -89,14 +89,24 @@ public final class BallancedActivity extends ProjectActivity {
         key.setPadding(0, 0, 0, 0);
         key.setBackgroundTintList(new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{0xe244b6a3, 0xbf17273b}));
-        arrows.addView(key, new FrameLayout.LayoutParams(size, size, gravity));
+        return key;
     }
 
     private void showLayout(Button toggle) {
         pad.setButtons(layout == DPAD);
-        arrows.setPressed(false);
+        vertical.setPressed(false);
+        horizontal.setPressed(false);
         pad.setVisibility(layout == KEYS ? View.GONE : View.VISIBLE);
-        arrows.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
+        vertical.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
+        horizontal.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
+        // Leave room for the top controls and the three rows on the right on short screens.
+        int bottom = dp(76);
+        if (layout == KEYS) {
+            int available = getResources().getDisplayMetrics().heightPixels - dp(21 + 52 + 8 + 55 + 58 + 10 + 68);
+            bottom = Math.max(dp(24), Math.min(bottom, available));
+        }
+        ((FrameLayout.LayoutParams) vertical.getLayoutParams()).bottomMargin = bottom;
+        ((FrameLayout.LayoutParams) actions.getLayoutParams()).bottomMargin = bottom;
         toggle.setText(layout == STICK ? "Keys" : layout == KEYS ? "D-pad" : "Stick");
     }
 
@@ -105,21 +115,26 @@ public final class BallancedActivity extends ProjectActivity {
         pad = new ControlPad(this, view);
         int edge = Math.min(dp(176), getResources().getDisplayMetrics().heightPixels * 37 / 100);
         place(pad, Gravity.BOTTOM | Gravity.START, edge, edge);
-        arrows = new FrameLayout(this);
-        arrows.setClickable(true);
-        arrow("↑", Directions.UP, Gravity.TOP | Gravity.CENTER_HORIZONTAL, edge / 3);
-        arrow("↓", Directions.DOWN, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, edge / 3);
-        arrow("←", Directions.LEFT, Gravity.LEFT | Gravity.CENTER_VERTICAL, edge / 3);
-        arrow("→", Directions.RIGHT, Gravity.RIGHT | Gravity.CENTER_VERTICAL, edge / 3);
-        place(arrows, Gravity.BOTTOM | Gravity.START, edge, edge);
-        LinearLayout actions = new LinearLayout(this);
+        vertical = new LinearLayout(this);
+        vertical.setOrientation(LinearLayout.VERTICAL);
+        vertical.setGravity(Gravity.CENTER_HORIZONTAL);
+        vertical.addView(arrow("↑", Directions.UP), dp(88), dp(68));
+        vertical.addView(arrow("↓", Directions.DOWN), dp(88), dp(68));
+        place(vertical, Gravity.BOTTOM | Gravity.LEFT, dp(144), -2);
+        actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.addView(hold("Hold for top view", down -> view.sendKey(44, down)), dp(144), dp(55));
         LinearLayout turns = new LinearLayout(this);
-        turns.addView(hold("Left", down -> pad.turn(Directions.LEFT, down)), dp(72), dp(58));
-        turns.addView(hold("Right", down -> pad.turn(Directions.RIGHT, down)), dp(72), dp(58));
+        turns.addView(hold("Turn L", down -> pad.turn(Directions.LEFT, down)), dp(72), dp(58));
+        turns.addView(hold("Turn R", down -> pad.turn(Directions.RIGHT, down)), dp(72), dp(58));
         actions.addView(turns);
-        place(actions, Gravity.BOTTOM | Gravity.END, -2, -2);
+        horizontal = new LinearLayout(this);
+        horizontal.setPadding(0, dp(10), 0, 0);
+        horizontal.addView(arrow("←", Directions.LEFT), dp(72), dp(68));
+        horizontal.addView(arrow("→", Directions.RIGHT), dp(72), dp(68));
+        actions.addView(horizontal);
+        place(actions, Gravity.BOTTOM | Gravity.RIGHT, -2, -2);
         LinearLayout options = new LinearLayout(this);
         Button toggle = button("", () -> {});
         showLayout(toggle);
@@ -145,7 +160,8 @@ public final class BallancedActivity extends ProjectActivity {
     @Override protected void releaseControls() {
         if (pad == null) return;
         pad.reset();
-        arrows.setPressed(false);
+        vertical.setPressed(false);
+        horizontal.setPressed(false);
         view.sendKey(44, false);
         view.sendKey(40, false);
         view.sendKey(20, false);
