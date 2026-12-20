@@ -20,7 +20,7 @@ final class ControlPad extends View {
         super(context);
         this.target = target;
         this.buttons = buttons;
-        setContentDescription("移动方向");
+        setContentDescription("Move");
     }
 
     void setButtons(boolean value) {

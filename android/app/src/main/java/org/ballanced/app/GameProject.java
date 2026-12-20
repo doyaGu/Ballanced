@@ -17,7 +17,7 @@ final class GameProject {
 
     static File require(File parent, String name) throws IOException {
         File file = ProjectStore.child(parent, name);
-        if (!file.isFile() || file.length() == 0) throw new IOException("无效文件  " + name);
+        if (!file.isFile() || file.length() == 0) throw new IOException("Invalid file · " + name);
         return file;
     }
 
@@ -25,7 +25,7 @@ final class GameProject {
     // Removing only the map leaves a selectable but unusable menu entry.
     private static int declaredLevels(File file) throws IOException {
         try (RandomAccessFile data = new RandomAccessFile(file, "r")) {
-            if (data.readLong() != 0x4e656d6f20466900L) throw new IOException("无效的 Levelinit.nmo");
+            if (data.readLong() != 0x4e656d6f20466900L) throw new IOException("Invalid Levelinit.nmo");
             data.seek(16);
             if (Integer.reverseBytes(data.readInt()) != 8) return 0;
             data.seek(28);
@@ -34,7 +34,7 @@ final class GameProject {
             int size = Integer.reverseBytes(data.readInt());
             if (header < 0 || packed <= 0 || size <= 0 || packed > 8 * 1024 * 1024 ||
                     size > 8 * 1024 * 1024 || 64L + header + packed > file.length())
-                throw new IOException("Levelinit.nmo 数据不完整");
+                throw new IOException("Incomplete Levelinit.nmo");
             data.seek(64L + header);
             byte[] bytes = new byte[packed];
             data.readFully(bytes);
@@ -44,9 +44,9 @@ final class GameProject {
                     inflater.setInput(bytes);
                     bytes = new byte[size];
                     if (inflater.inflate(bytes) != size || !inflater.finished())
-                        throw new IOException("无法读取关卡列表");
+                        throw new IOException("Cannot read the level list");
                 } catch (DataFormatException e) {
-                    throw new IOException("关卡列表损坏", e);
+                    throw new IOException("Corrupt level list", e);
                 } finally {
                     inflater.end();
                 }
@@ -61,13 +61,13 @@ final class GameProject {
         ArrayList<File> candidates = new ArrayList<>();
         ProjectStore.collect(storage, candidates, ".cmo");
         candidates.removeIf(file -> !file.getName().equalsIgnoreCase("base.cmo"));
-        if (candidates.size() != 1) throw new IOException("请选择仅含一个 base.cmo 的游戏目录");
+        if (candidates.size() != 1) throw new IOException("Choose a game folder containing exactly one base.cmo.");
         File root = candidates.get(0).getParentFile();
         entry = require(root, "base.cmo");
         require(root, "Database.tdb");
         for (String name : new String[]{"Textures", "Sounds", "Text", "3D Entities"}) {
             String[] files = ProjectStore.child(root, name).list();
-            if (files == null || files.length == 0) throw new IOException("资源目录为空  " + name);
+            if (files == null || files.length == 0) throw new IOException("Empty resource directory · " + name);
         }
         File text = ProjectStore.child(root, "Text");
         for (int i = 1; i <= 5; ++i) require(text, "Tutorial" + i + ".txt");
@@ -78,10 +78,10 @@ final class GameProject {
         File maps = ProjectStore.child(objects, "Level");
         for (int i = 1; i <= 12; ++i) require(maps, String.format(Locale.ROOT, "Level_%02d.NMO", i));
         File[] extra = maps.listFiles(f -> "Level_13.NMO".equalsIgnoreCase(f.getName()));
-        if (extra == null) throw new IOException("无法读取关卡目录");
+        if (extra == null) throw new IOException("Cannot read the level folder");
         if (extra.length > 0) require(maps, "Level_13.NMO");
         if (expected == 13 && extra.length == 0)
-            throw new IOException("此版本需要 Level_13.NMO，请导入完整的 13 关资源");
+            throw new IOException("This edition requires Level_13.NMO. Import the complete 13-level game.");
         levels = expected != 0 ? expected : (extra.length == 1 ? 13 : 12);
     }
 }

@@ -24,7 +24,7 @@ public final class BallancedActivity extends ProjectActivity {
     @Override protected String projectLibrary() { return "ballanced"; }
     @Override protected File contentRoot(File root, File entry) { return entry.getParentFile(); }
     @Override protected String description() {
-        return "选择自有游戏目录或 ZIP。支持 12 关与 13 关版本，重新导入保留本地进度。";
+        return "Choose your game folder or ZIP. Both 12 and 13 levels are supported. Reimporting keeps local progress.";
     }
 
     @Override protected ArrayList<File> entries(File root) throws IOException {
@@ -70,7 +70,7 @@ public final class BallancedActivity extends ProjectActivity {
 
     private void enterName() {
         releaseControls();
-        view.promptText("输入成绩名称  ·  A–Z  0–9", "", 16, view::typeLegacyText);
+        view.promptText("Score name · A–Z and 0–9", "", 16, view::typeLegacyText);
     }
 
     private void place(View child, int gravity, int w, int h) {
@@ -86,32 +86,32 @@ public final class BallancedActivity extends ProjectActivity {
         place(pad, Gravity.BOTTOM | Gravity.START, edge, edge);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
-        actions.addView(hold("按住俯视", down -> view.sendKey(44, down)), dp(144), dp(55));
+        actions.addView(hold("Hold for top view", down -> view.sendKey(44, down)), dp(144), dp(55));
         LinearLayout turns = new LinearLayout(this);
-        turns.addView(hold("左转", down -> pad.turn(Directions.LEFT, down)), dp(72), dp(58));
-        turns.addView(hold("右转", down -> pad.turn(Directions.RIGHT, down)), dp(72), dp(58));
+        turns.addView(hold("Left", down -> pad.turn(Directions.LEFT, down)), dp(72), dp(58));
+        turns.addView(hold("Right", down -> pad.turn(Directions.RIGHT, down)), dp(72), dp(58));
         actions.addView(turns);
         place(actions, Gravity.BOTTOM | Gravity.END, -2, -2);
         LinearLayout options = new LinearLayout(this);
-        Button toggle = button(buttons ? "摇杆" : "方向键", () -> {});
+        Button toggle = button(buttons ? "Stick" : "D-pad", () -> {});
         toggle.setOnClickListener(v -> {
             buttons = !buttons;
             pad.setButtons(buttons);
             getPreferences(0).edit().putBoolean("buttons", buttons).apply();
-            toggle.setText(buttons ? "摇杆" : "方向键");
+            toggle.setText(buttons ? "Stick" : "D-pad");
         });
         style(toggle);
         LinearLayout tools = new LinearLayout(this);
         tools.addView(toggle, dp(76), dp(52));
-        Button text = button("录名", this::enterName);
+        Button text = button("Name", this::enterName);
         style(text);
         tools.addView(text, dp(62), dp(52));
         place(tools, Gravity.TOP | Gravity.START, -2, -2);
-        options.addView(hold("确认", down -> view.sendKey(40, down)), dp(62), dp(52));
-        options.addView(hold("跳过", down -> view.sendKey(20, down)), dp(62), dp(52));
-        options.addView(hold("暂停", down -> view.sendKey(41, down)), dp(62), dp(52));
+        options.addView(hold("OK", down -> view.sendKey(40, down)), dp(62), dp(52));
+        options.addView(hold("Skip", down -> view.sendKey(20, down)), dp(62), dp(52));
+        options.addView(hold("Pause", down -> view.sendKey(41, down)), dp(62), dp(52));
         place(options, Gravity.TOP | Gravity.END, -2, -2);
-        if (levels > 0) Toast.makeText(this, "已识别 " + levels + " 关", Toast.LENGTH_SHORT).show();
+        if (levels > 0) Toast.makeText(this, "Detected " + levels + " levels", Toast.LENGTH_SHORT).show();
     }
 
     @Override protected void releaseControls() {
