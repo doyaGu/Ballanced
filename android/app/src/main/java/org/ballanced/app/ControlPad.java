@@ -12,7 +12,7 @@ final class ControlPad extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final NemoView target;
     private final boolean[] held = new boolean[5];
-    private int pointer = -1, movement, turn;
+    private int pointer = -1, movement, turn, heldTurns;
     private boolean buttons;
     private float x, y;
 
@@ -46,13 +46,18 @@ final class ControlPad extends View {
     }
 
     void turn(int direction, boolean pressed) {
-        if (!pressed && turn != direction) return;
-        turn = pressed ? direction : 0;
+        if (pressed) {
+            heldTurns |= direction;
+            turn = direction;
+        } else {
+            heldTurns &= ~direction;
+            turn = heldTurns;
+        }
         apply();
     }
 
     void reset() {
-        turn = 0;
+        turn = heldTurns = 0;
         clearPointer();
     }
 

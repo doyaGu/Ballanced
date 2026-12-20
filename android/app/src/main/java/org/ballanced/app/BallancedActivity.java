@@ -118,6 +118,8 @@ public final class BallancedActivity extends ProjectActivity {
         if (pad == null) return;
         pad.reset();
         view.sendKey(44, false);
+        view.sendKey(40, false);
+        view.sendKey(20, false);
         view.sendKey(41, false);
     }
 }
