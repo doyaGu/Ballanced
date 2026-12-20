@@ -10,10 +10,16 @@ final class Directions {
 
     // Touch events run on the UI thread. CK samples the latest state once per frame.
     private int movement, tap, turn;
+    private float rate, phase;
 
-    synchronized void move(int direction) {
-        tap = movement == 0 ? direction : 0;
-        movement = direction;
+    synchronized void move(int direction, float radius) {
+        if (direction != movement) {
+            tap = movement == 0 ? direction : 0;
+            movement = direction;
+            phase = 1; // Respond immediately to the first push or a reversal.
+        }
+        // CK sees a key on both the press and release frames.
+        rate = radius >= .6f ? 1 : Math.max(.1f, radius - .1f);
     }
 
     synchronized void lift() {
@@ -31,7 +37,12 @@ final class Directions {
     synchronized int poll(int previous) {
         int direction = movement != 0 ? movement : tap;
         tap = 0;
-        if (turn == 0) return direction;
+        if (turn == 0) {
+            if (movement == 0 || rate == 1) return direction;
+            boolean press = phase >= 1;
+            phase += rate - (press ? 1 : 0);
+            return press ? direction : 0;
+        }
         // CK keeps a released arrow pressed through the current input poll.
         // Release the opposite arrow before issuing a one-frame camera shortcut.
         int opposite = turn == RIGHT ? LEFT : RIGHT;
@@ -43,12 +54,14 @@ final class Directions {
 
     static int joystick(float x, float y, int previous) {
         float deadZone = previous == 0 ? .18f : .15f;
-        if (x * x + y * y < deadZone * deadZone) return 0;
+        float distanceSquared = x * x + y * y;
+        if (distanceSquared < deadZone * deadZone) return 0;
         double angle = Math.atan2(y, x) * 4 / Math.PI;
         int sector = (int)Math.round(angle);
-        // Keep the adjacent direction within 4.5 degrees of a sector boundary.
-        if (angle - sector > .4 && previous == SECTORS[(sector + 1) & 7]) return previous;
-        if (sector - angle > .4 && previous == SECTORS[(sector - 1) & 7]) return previous;
+        // Small thumb movements near the center produce larger angular changes.
+        double edge = distanceSquared < .4f * .4f ? .3 : .4;
+        if (angle - sector > edge && previous == SECTORS[(sector + 1) & 7]) return previous;
+        if (sector - angle > edge && previous == SECTORS[(sector - 1) & 7]) return previous;
         return SECTORS[sector & 7];
     }
 

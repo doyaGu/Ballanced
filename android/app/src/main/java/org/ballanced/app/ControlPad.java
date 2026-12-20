@@ -66,11 +66,11 @@ final class ControlPad extends View {
         x = event.getX(index) / radius - 1;
         y = event.getY(index) / radius - 1;
         int direction = buttons ? Directions.buttons(x, y, movement) : Directions.joystick(x, y, movement);
-        if (direction != movement) {
+        if (!buttons || direction != movement) {
             movement = direction;
-            keys.move(direction);
+            keys.move(direction, buttons ? 1 : (float)Math.hypot(x, y));
             invalidate();
-        } else if (!buttons) invalidate();
+        }
         return true;
     }
 

@@ -85,6 +85,7 @@ public final class GameProjectTest {
                 Directions.buttons(0, 0, right) != 0 || Directions.buttons(1.1f, 0, right) != 0)
             throw new AssertionError("reversal or button transition");
         checkControls();
+        checkStickTravel();
         System.out.println("GameProject: incomplete, 12 and 13 levels, joystick, buttons and camera controls passed");
     }
 
@@ -92,29 +93,63 @@ public final class GameProjectTest {
         Directions keys = new Directions();
         int left = Directions.LEFT, right = Directions.RIGHT, down = Directions.DOWN;
         int turnRight = Directions.SHIFT | right;
-        keys.move(down);
+        keys.move(down, 1);
         if (keys.poll(0) != down) throw new AssertionError("start moving");
         keys.turn(right);
         if (keys.poll(down) != turnRight) throw new AssertionError("turn while moving");
-        keys.move(left | down);
+        keys.move(left | down, 1);
         if (keys.poll(turnRight) != (left | down)) throw new AssertionError("resume latest direction");
         keys.turn(right);
         if (keys.poll(left | down) != 0) throw new AssertionError("release opposite arrow");
         keys.lift();
         if (keys.poll(0) != turnRight || keys.poll(turnRight) != 0) throw new AssertionError("lift during turn");
 
-        keys.move(right);
-        keys.move(left);
+        keys.move(right, 1);
+        keys.move(left, 1);
         if (keys.poll(0) != left) throw new AssertionError("fast reversal");
-        keys.move(0);
+        keys.move(0, 0);
         if (keys.poll(left) != 0) throw new AssertionError("center");
-        keys.move(right);
+        keys.move(right, 1);
         keys.lift();
         if (keys.poll(0) != right || keys.poll(right) != 0) throw new AssertionError("short tap");
-        keys.move(left);
+        keys.move(left, 1);
         keys.turn(right);
         keys.reset();
         if (keys.poll(0) != 0) throw new AssertionError("cancel both touches");
+    }
+
+    private static void checkStickTravel() {
+        int down = Directions.DOWN, up = Directions.UP;
+        if (Directions.joystick(.13f, .235f, down) != down ||
+                Directions.joystick(.235f, .235f, down) != (down | Directions.RIGHT))
+            throw new AssertionError("fine steering");
+        Directions keys = new Directions();
+        keys.move(down, .25f);
+        if (keys.poll(0) != down) throw new AssertionError("first nudge");
+        keys.move(down, .26f);
+        if (keys.poll(down) != 0) throw new AssertionError("jitter retriggered a nudge");
+        keys.move(up, .25f);
+        if (keys.poll(0) != up) throw new AssertionError("immediate countersteer");
+        keys.turn(Directions.LEFT);
+        if (keys.poll(up) != (Directions.SHIFT | Directions.LEFT)) throw new AssertionError("turn between nudges");
+        int light = presses(keys, .25f), medium = presses(keys, .45f);
+        if (light == 0 || light >= medium || medium >= 60 || presses(keys, .65f) != 60)
+            throw new AssertionError("increasing stick travel");
+        keys.move(down, .26f);
+        keys.poll(up);
+        keys.lift();
+        for (int i = 0; i < 15; ++i)
+            if (keys.poll(0) != 0) throw new AssertionError("nudge after lift");
+    }
+
+    private static int presses(Directions keys, float radius) {
+        int count = 0, previous = 0;
+        for (int i = 0; i < 60; ++i) {
+            keys.move(Directions.UP, radius);
+            previous = keys.poll(previous);
+            if (previous == Directions.UP) ++count;
+        }
+        return count;
     }
 
     private static int stick(double angle, int previous) {
