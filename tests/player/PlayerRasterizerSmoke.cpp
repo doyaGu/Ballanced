@@ -92,6 +92,30 @@ bool EnterZone(CGamePlayer &player, SDL_Window *window)
     return released || SDL_SetError("Could not pick the Twilight Zone entrance");
 }
 
+bool CheckLifeHud(CGamePlayer &player)
+{
+    auto *ctx = player.GetCKContext();
+    auto *energy = static_cast<CKBehavior *>(ctx->GetObjectByNameAndClass("Gameplay_Energy", CKCID_BEHAVIOR));
+    auto *end = static_cast<CK2dEntity *>(ctx->GetObjectByNameAndParentClass(
+        "Interface_Life_End", CKCID_2DENTITY, nullptr));
+    Vx2DVector start;
+    if (!energy || !end || end->GetPosition(start, TRUE) != CK_OK)
+        return SDL_SetError("Missing life HUD or energy script");
+
+    auto *messages = ctx->GetMessageManager();
+    auto check = [&](const char *message, float expected) {
+        messages->SendMessageSingle(messages->AddMessageType(message), energy->GetOwner());
+        if (!Advance(player, 1000)) return false;
+        Vx2DVector position;
+        if (end->GetPosition(position, TRUE) != CK_OK) return SDL_SetError("Missing life HUD position");
+        if (std::fabs(position.x - expected) > 0.0001f)
+            return SDL_SetError("%s moved life HUD to %.6f, expected %.6f", message, position.x, expected);
+        return true;
+    };
+    // Gameplay_Energy spaces life balls by 0.0387 in sprite coordinates.
+    return check("Life_Up", start.x - 0.0387f) && check("Sub Life", start.x);
+}
+
 bool CheckGame(CGamePlayer &player)
 {
     auto *ctx = player.GetCKContext();
@@ -150,8 +174,11 @@ bool CheckGame(CGamePlayer &player)
     int width = 0, height = 0;
     if (!SDL_GetWindowSize(window, &width, &height)) return false;
     const int pixels = render->GetWidth();
-    if (!SDL_SetWindowSize(window, width + 80, height + 60) ||
+    // Exercise the life animations at the 16:10 aspect ratio from issue #6.
+    const int wideWidth = width + 80;
+    if (!SDL_SetWindowSize(window, wideWidth, wideWidth * 5 / 8) ||
         !WaitFor(player, "grow window", 5000, [&] { return render->GetWidth() > pixels; }) ||
+        !Advance(player, 250) || !CheckLifeHud(player) ||
         !SDL_SetWindowSize(window, width, height) ||
         !WaitFor(player, "restore window", 5000, [&] { return render->GetWidth() == pixels; })) return false;
 
