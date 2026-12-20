@@ -10,7 +10,9 @@ static bool Configure(CKLevel *level, const char *path) {
     config.unlockWidescreen = true;
     config.unlockHighResolution = true;
     config.unlockFramerate = true;
-    return EditScript(level, config, path);
+    if (!EditScript(level, config, path))
+        level->GetCKContext()->OutputToConsole((CKSTRING)"Optional script fixes were not applied", FALSE);
+    return true;
 }
 
 extern "C" __attribute__((visibility("default"))) const NemoProject *NemoGetProjectAPI() {
