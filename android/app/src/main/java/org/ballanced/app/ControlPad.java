@@ -70,7 +70,10 @@ final class ControlPad extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) pointer = event.getPointerId(0);
+        if (action == MotionEvent.ACTION_DOWN) {
+            pointer = event.getPointerId(0);
+            requestUnbufferedDispatch(event);
+        }
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP ||
                 (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) == pointer)) {
             clearPointer();
@@ -81,8 +84,11 @@ final class ControlPad extends View {
         float radius = getWidth() * .5f;
         x = event.getX(index) / radius - 1;
         y = event.getY(index) / radius - 1;
-        movement = buttons ? Directions.buttons(x, y) : Directions.joystick(x, y);
-        apply();
+        int direction = buttons ? Directions.buttons(x, y, movement) : Directions.joystick(x, y, movement);
+        if (direction != movement) {
+            movement = direction;
+            apply();
+        } else if (!buttons) invalidate();
         return true;
     }
 
@@ -98,7 +104,7 @@ final class ControlPad extends View {
                 if (i == 4) continue;
                 float dx = (i % 3 - 1) * r * 2 / 3;
                 float dy = (i / 3 - 1) * r * 2 / 3;
-                paint.setColor(movement == Directions.buttons(dx / r, dy / r) ? 0xe244b6a3 : 0x99112436);
+                paint.setColor(movement == Directions.buttons(dx / r, dy / r, 0) ? 0xe244b6a3 : 0x99112436);
                 canvas.drawRoundRect(dx - r * .31f, dy - r * .31f, dx + r * .31f, dy + r * .31f, 16, 16, paint);
                 paint.setColor(0xffecf8ff);
                 canvas.drawText(arrows[i], dx, dy + r * .11f, paint);
@@ -106,12 +112,20 @@ final class ControlPad extends View {
         } else {
             paint.setColor(0x88112436);
             canvas.drawCircle(0, 0, r, paint);
-            for (int i = 0; i < 8; ++i) {
-                paint.setColor(0xb0d5f4ff);
-                canvas.drawCircle(0, -.84f * r, r * .045f, paint);
+            paint.setColor(0xb0d5f4ff);
+            for (int direction : Directions.SECTORS) {
+                if (movement == direction) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(.04f * r);
+                    paint.setColor(0xff5ce2c7);
+                    float edge = .97f * r;
+                    canvas.drawArc(-edge, -edge, edge, edge, -15, 30, false, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(0xb0d5f4ff);
+                } else canvas.drawCircle(.84f * r, 0, r * .045f, paint);
                 canvas.rotate(45);
             }
-            float factor = .63f * r / Math.max(1f, (float)Math.hypot(x, y));
+            float factor = .63f * r / Math.max(.63f, (float)Math.hypot(x, y));
             paint.setColor(movement == 0 ? 0xced7e9fa : 0xf55ce2c7);
             canvas.drawCircle(x * factor, y * factor, .32f * r, paint);
         }

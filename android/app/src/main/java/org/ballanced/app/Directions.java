@@ -4,19 +4,29 @@ package org.ballanced.app;
 final class Directions {
     static final int RIGHT = 1, DOWN = 2, LEFT = 4, UP = 8;
     static final int[] SCANS = {79, 81, 80, 82};
-    private static final int[] SECTORS = {RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT,
+    static final int[] SECTORS = {RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT,
             LEFT, LEFT | UP, UP, UP | RIGHT};
 
-    static int joystick(float x, float y) {
-        if (x * x + y * y < .04f) return 0;
-        int sector = (int)Math.round(Math.atan2(y, x) * 4 / Math.PI);
+    static int joystick(float x, float y, int previous) {
+        float deadZone = previous == 0 ? .18f : .15f;
+        if (x * x + y * y < deadZone * deadZone) return 0;
+        double angle = Math.atan2(y, x) * 4 / Math.PI;
+        int sector = (int)Math.round(angle);
+        // Keep the adjacent direction within 4.5 degrees of a sector boundary.
+        if (angle - sector > .4 && previous == SECTORS[(sector + 1) & 7]) return previous;
+        if (sector - angle > .4 && previous == SECTORS[(sector - 1) & 7]) return previous;
         return SECTORS[sector & 7];
     }
 
-    static int buttons(float x, float y) {
+    private static int axis(float value, int negative, int positive, int previous) {
+        int key = value < 0 ? negative : positive;
+        float edge = 1f / 3;
+        if (previous != 0) edge += (previous & key) != 0 ? -.04f : .04f;
+        return Math.abs(value) > edge ? key : 0;
+    }
+
+    static int buttons(float x, float y, int previous) {
         if (Math.abs(x) > 1 || Math.abs(y) > 1) return 0;
-        int horizontal = x < -1f/3 ? LEFT : x > 1f/3 ? RIGHT : 0;
-        int vertical = y < -1f/3 ? UP : y > 1f/3 ? DOWN : 0;
-        return horizontal | vertical;
+        return axis(x, LEFT, RIGHT, previous) | axis(y, UP, DOWN, previous);
     }
 }

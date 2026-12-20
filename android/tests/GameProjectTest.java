@@ -59,14 +59,35 @@ public final class GameProjectTest {
                 if (i >= 12) throw e;
             }
         }
-        if (Directions.joystick(.1f, .1f) != 0 || Directions.buttons(0, 0) != 0)
+        if (Directions.joystick(.1f, .1f, 0) != 0 || Directions.buttons(0, 0, 0) != 0)
             throw new AssertionError("dead zone");
         int[] expected = {12, 8, 9, 4, 0, 1, 6, 2, 3};
         for (int i = 0; i < 9; ++i) {
             float x = (i % 3 - 1) * .8f, y = (i / 3 - 1) * .8f;
-            if (Directions.joystick(x, y) != expected[i] || Directions.buttons(x, y) != expected[i])
+            if (Directions.joystick(x, y, 0) != expected[i] || Directions.buttons(x, y, 0) != expected[i])
                 throw new AssertionError(i);
         }
+        int right = Directions.RIGHT, diagonal = right | Directions.DOWN;
+        if (Directions.joystick(.16f, 0, 0) != 0 || Directions.joystick(.19f, 0, 0) != right ||
+                Directions.joystick(.16f, 0, right) != right || Directions.joystick(.13f, 0, right) != 0)
+            throw new AssertionError("stick activation and return");
+        for (int i = 0; i < 8; ++i) {
+            double edge = Math.toRadians(45 * i + 22.5);
+            int first = stick(edge - .2, 0), next = stick(edge + .2, 0);
+            if (first == next || stick(edge + .04, first) != first || stick(edge - .04, next) != next ||
+                    stick(edge + .12, first) != next || stick(edge - .12, next) != first ||
+                    stick(edge + Math.PI - .2, first) == first)
+                throw new AssertionError("stick boundary " + i);
+        }
+        if (Directions.joystick(-.9f, 0, right) != Directions.LEFT ||
+                Directions.buttons(.8f, .35f, right) != right || Directions.buttons(.8f, .4f, right) != diagonal ||
+                Directions.buttons(.8f, .32f, diagonal) != diagonal || Directions.buttons(.8f, .25f, diagonal) != right ||
+                Directions.buttons(0, 0, right) != 0 || Directions.buttons(1.1f, 0, right) != 0)
+            throw new AssertionError("reversal or button transition");
         System.out.println("GameProject: incomplete, 12 and 13 levels, joystick and buttons passed");
+    }
+
+    private static int stick(double angle, int previous) {
+        return Directions.joystick((float)Math.cos(angle), (float)Math.sin(angle), previous);
     }
 }
