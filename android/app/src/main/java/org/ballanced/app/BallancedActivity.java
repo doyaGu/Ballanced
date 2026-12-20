@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 
 public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
+    private Directions keys;
     private ControlPad pad;
     private TouchLayout controls;
     private int levels;
@@ -42,33 +43,36 @@ public final class BallancedActivity extends ProjectActivity {
     }
 
     private Button hold(String text, Consumer<Boolean> change) {
-        Button button = button(text, () -> {});
-        style(button);
+        Button button = control(text);
         button.setOnTouchListener((v, e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    v.setPressed(true);
-                    change.accept(true);
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    v.setPressed(false);
-                    change.accept(false);
-                    break;
+            int action = e.getActionMasked();
+            boolean down = action == MotionEvent.ACTION_DOWN;
+            if (down || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                v.setPressed(down);
+                change.accept(down);
             }
             return true;
         });
         return button;
     }
 
-    private void style(Button button) {
+    private Button createKey(String text, int minSize, int maxSize) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
         button.setMaxLines(1);
-        button.setAutoSizeTextTypeUniformWithConfiguration(9, 16, 1, TypedValue.COMPLEX_UNIT_SP);
+        button.setAutoSizeTextTypeUniformWithConfiguration(minSize, maxSize, 1, TypedValue.COMPLEX_UNIT_SP);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setPadding(dp(4), 0, dp(4), 0);
         button.setTextColor(Color.WHITE);
+        return button;
+    }
+
+    private Button control(String text) {
+        Button button = createKey(text, 9, 16);
+        button.setPadding(dp(4), 0, dp(4), 0);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xbf17273b));
+        return button;
     }
 
     private void enterName() {
@@ -82,12 +86,9 @@ public final class BallancedActivity extends ProjectActivity {
     }
 
     private Button arrow(String label) {
-        Button key = new Button(this);
-        key.setText(label);
-        style(key);
+        Button key = createKey(label, 16, 28);
         key.setClickable(false); // The pair owns the gesture across both buttons.
         key.setFocusable(false);
-        key.setAutoSizeTextTypeUniformWithConfiguration(16, 28, 1, TypedValue.COMPLEX_UNIT_SP);
         key.setPadding(0, 0, 0, 0);
         key.setBackgroundTintList(new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{0xe244b6a3, 0xbf17273b}));
@@ -133,7 +134,7 @@ public final class BallancedActivity extends ProjectActivity {
                 }
                 a.setPressed((pressed & first) != 0);
                 b.setPressed((pressed & second) != 0);
-                pad.setKeys(first | second, pressed);
+                keys.setKeys(first | second, pressed);
                 return true;
             }
         });
@@ -154,7 +155,9 @@ public final class BallancedActivity extends ProjectActivity {
         layout = preferences.getInt("layout", KEYS);
         if (!preferences.contains("layout") && preferences.contains("buttons"))
             layout = preferences.getBoolean("buttons", false) ? DPAD : STICK;
-        pad = new ControlPad(this, view);
+        keys = new Directions();
+        view.setKeySource(Directions.SCANS, keys::poll);
+        pad = new ControlPad(this, keys);
         controls = new TouchLayout(this, pad, hold("Hold for top view", down -> view.sendKey(44, down)));
         addKey(controls.vertical, arrow("↑"));
         addKey(controls.vertical, arrow("↓"));
@@ -162,19 +165,18 @@ public final class BallancedActivity extends ProjectActivity {
         addKey(controls.horizontal, arrow("←"));
         addKey(controls.horizontal, arrow("→"));
         bindArrows(controls.horizontal, Directions.LEFT, Directions.RIGHT);
-        addKey(controls.turns, hold("Turn L", down -> pad.turn(Directions.LEFT, down)));
-        addKey(controls.turns, hold("Turn R", down -> pad.turn(Directions.RIGHT, down)));
-        Button toggle = button("", () -> {});
+        addKey(controls.turns, hold("Turn L", down -> { if (down) keys.turn(Directions.LEFT); }));
+        addKey(controls.turns, hold("Turn R", down -> { if (down) keys.turn(Directions.RIGHT); }));
+        Button toggle = control("");
         showLayout(toggle);
         toggle.setOnClickListener(v -> {
             layout = layout == DPAD ? STICK : layout + 1;
             showLayout(toggle);
             preferences.edit().putInt("layout", layout).apply();
         });
-        style(toggle);
         addKey(controls.tools, toggle);
-        Button text = button("Name", this::enterName);
-        style(text);
+        Button text = control("Name");
+        text.setOnClickListener(v -> enterName());
         addKey(controls.tools, text);
         addKey(controls.options, hold("OK", down -> view.sendKey(40, down)));
         addKey(controls.options, hold("Skip", down -> view.sendKey(20, down)));

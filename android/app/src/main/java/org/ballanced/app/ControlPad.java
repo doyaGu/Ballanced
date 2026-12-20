@@ -6,33 +6,23 @@ import android.graphics.Paint;
 import android.view.MotionEvent;
 import android.view.View;
 
-import org.nemo2.android.NemoView;
-
 final class ControlPad extends View {
+    private static final String[] ARROWS = {"↖", "↑", "↗", "←", "", "→", "↙", "↓", "↘"};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Directions keys = new Directions();
+    private final Directions keys;
     private int pointer = -1, movement;
     private boolean buttons;
     private float x, y;
 
-    ControlPad(Context context, NemoView target) {
+    ControlPad(Context context, Directions keys) {
         super(context);
-        target.setKeySource(Directions.SCANS, keys::poll);
+        this.keys = keys;
         setContentDescription("Move");
     }
 
     void setButtons(boolean value) {
-        reset();
         buttons = value;
-        invalidate();
-    }
-
-    void setKeys(int axis, int pressed) {
-        keys.setKeys(axis, pressed);
-    }
-
-    void turn(int direction, boolean pressed) {
-        if (pressed) keys.turn(direction);
+        reset();
     }
 
     void reset() {
@@ -82,10 +72,9 @@ final class ControlPad extends View {
         canvas.translate(r, r);
         paint.setStyle(Paint.Style.FILL);
         if (buttons) {
-            String[] arrows = {"↖", "↑", "↗", "←", "", "→", "↙", "↓", "↘"};
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(r * .33f);
-            for (int i = 0; i < 9; ++i) {
+            for (int i = 0; i < ARROWS.length; ++i) {
                 if (i == 4) continue;
                 float dx = (i % 3 - 1) * r * 2 / 3;
                 float dy = (i / 3 - 1) * r * 2 / 3;
@@ -93,7 +82,7 @@ final class ControlPad extends View {
                 canvas.drawRoundRect(dx - r * .31f, dy - r * .31f, dx + r * .31f, dy + r * .31f,
                         r * .08f, r * .08f, paint);
                 paint.setColor(0xffecf8ff);
-                canvas.drawText(arrows[i], dx, dy + r * .11f, paint);
+                canvas.drawText(ARROWS[i], dx, dy + r * .11f, paint);
             }
         } else {
             paint.setColor(0x88112436);
