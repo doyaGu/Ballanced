@@ -98,28 +98,44 @@ public final class BallancedActivity extends ProjectActivity {
         View a = pair.getChildAt(0), b = pair.getChildAt(1);
         boolean across = pair.getOrientation() == LinearLayout.HORIZONTAL;
         int slop = dp(4);
-        pair.setOnTouchListener((v, event) -> {
-            int action = event.getActionMasked();
-            if (layout != KEYS) return false;
-            if (action == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(event);
-            else if (!a.isPressed() && !b.isPressed()) return true;
+        pair.setOnTouchListener(new View.OnTouchListener() {
+            int pointers;
 
-            int pressed = 0;
-            if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
-                // Split the entire touch area, including the gap between the arrows.
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (layout != KEYS) return false;
+                int action = event.getActionMasked();
+                int index = event.getActionIndex();
+                int bit = 1 << event.getPointerId(index);
+                if (!a.isPressed() && !b.isPressed()) pointers = 0;
+                if (action == MotionEvent.ACTION_DOWN) {
+                    v.requestUnbufferedDispatch(event);
+                    pointers = bit;
+                } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                    // Android can route a second touch in empty space to the active pair.
+                    float x = event.getX(index), y = event.getY(index);
+                    if (x < 0 || x >= v.getWidth() || y < 0 || y >= v.getHeight()) return true;
+                    pointers |= bit;
+                } else if (action == MotionEvent.ACTION_POINTER_UP) {
+                    if ((pointers & bit) == 0) return true;
+                    pointers &= ~bit;
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    pointers = 0;
+                }
+
                 int edge = across ? (a.getRight() + b.getLeft()) / 2 : (a.getBottom() + b.getTop()) / 2;
-                if (event.getPointerCount() == 1 && action == MotionEvent.ACTION_MOVE)
+                if (Integer.bitCount(pointers) == 1 && action == MotionEvent.ACTION_MOVE)
                     edge += a.isPressed() ? slop : -slop;
+                int pressed = 0;
                 for (int i = 0; i < event.getPointerCount(); ++i) {
-                    if (action == MotionEvent.ACTION_POINTER_UP && i == event.getActionIndex()) continue;
+                    if ((pointers & (1 << event.getPointerId(i))) == 0) continue;
                     float position = across ? event.getX(i) : event.getY(i);
                     pressed |= position < edge ? first : second;
                 }
+                a.setPressed((pressed & first) != 0);
+                b.setPressed((pressed & second) != 0);
+                pad.setKeys(first | second, pressed);
+                return true;
             }
-            a.setPressed((pressed & first) != 0);
-            b.setPressed((pressed & second) != 0);
-            pad.setKeys(first | second, pressed);
-            return true;
         });
     }
 
