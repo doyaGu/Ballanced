@@ -90,7 +90,8 @@ final class ControlPad extends View {
                 float dx = (i % 3 - 1) * r * 2 / 3;
                 float dy = (i / 3 - 1) * r * 2 / 3;
                 paint.setColor(movement == Directions.buttons(dx / r, dy / r, 0) ? 0xe244b6a3 : 0x99112436);
-                canvas.drawRoundRect(dx - r * .31f, dy - r * .31f, dx + r * .31f, dy + r * .31f, 16, 16, paint);
+                canvas.drawRoundRect(dx - r * .31f, dy - r * .31f, dx + r * .31f, dy + r * .31f,
+                        r * .08f, r * .08f, paint);
                 paint.setColor(0xffecf8ff);
                 canvas.drawText(arrows[i], dx, dy + r * .11f, paint);
             }

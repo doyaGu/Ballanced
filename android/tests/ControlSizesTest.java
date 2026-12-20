@@ -1,0 +1,49 @@
+package org.ballanced.app;
+
+public final class ControlSizesTest {
+    private static void check(ControlSizes s, int w, int h, float density, boolean split) {
+        s.measure(w, h, density, split);
+        int width = w - 2 * s.edge;
+        int height = h - s.edge - s.toolHeight - s.bottom;
+        if (5 * s.toolWidth >= width || s.toolHeight <= 0 || s.turnHeight <= 0)
+            throw new AssertionError("toolbar " + w + "x" + h);
+        int left = s.padSize, right = 2 * s.turnWidth;
+        int leftHeight = s.padSize, rightHeight = 2 * s.turnHeight;
+        if (split) {
+            left = s.keyWidth + 4 * s.padding;
+            right = Math.max(right, 2 * (s.keyWidth + s.padding));
+            leftHeight = 2 * (s.keyHeight + s.padding);
+            rightHeight += s.turnGap + s.keyHeight + 2 * s.padding;
+            if (s.turnGap <= 0 || s.keyHeight <= 0 || s.keyWidth <= 0)
+                throw new AssertionError("movement " + w + "x" + h);
+        }
+        if (left + right >= width || Math.max(leftHeight, rightHeight) >= height)
+            throw new AssertionError("overlap " + w + "x" + h);
+    }
+
+    public static void main(String[] args) {
+        ControlSizes s = new ControlSizes();
+        for (float density : new float[]{1, 1.5f, 2.625f, 3.5f}) {
+            for (int w : new int[]{280, 360, 540, 720, 900, 1280}) {
+                for (int h : new int[]{200, 240, 320, 360, 460, 800}) {
+                    check(s, Math.round(w * density), Math.round(h * density), density, true);
+                    check(s, Math.round(w * density), Math.round(h * density), density, false);
+                }
+            }
+        }
+        s.measure(1440, 960, 2, true);
+        int wide = s.keyWidth, tall = s.turnHeight, tool = s.toolHeight, pad = s.padSize;
+        s.measure(840, 520, 2, true);
+        if (s.keyWidth >= wide || s.turnHeight >= tall || s.toolHeight >= tool || s.padSize >= pad)
+            throw new AssertionError("controls did not shrink with the safe area");
+        s.measure(1800, 860, 2, true);
+        int key = s.keyWidth, turn = s.turnWidth, toolbar = s.toolWidth;
+        s.measure(960, 860, 2, true);
+        if (s.keyWidth >= key || s.turnWidth >= turn || s.toolWidth >= toolbar)
+            throw new AssertionError("controls did not adapt to a narrower aspect ratio");
+        s.measure(1800, 860, 2, true);
+        if (s.keyWidth != key || s.turnWidth != turn || s.toolWidth != toolbar)
+            throw new AssertionError("resize did not restore the original layout");
+        System.out.println("ControlSizes: safe area, resize and separation passed");
+    }
+}
