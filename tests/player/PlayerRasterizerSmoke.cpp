@@ -5,6 +5,7 @@
 #include "Logger.h"
 #include "PlayerOptions.h"
 #include "Utils.h"
+#include "performance/FrameTiming.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cmath>
@@ -103,7 +104,7 @@ bool CheckGame(CGamePlayer &player)
         return render->DumpToFile(path, nullptr, VXBUFFER_BACKBUFFER) == CK_OK;
     };
     if (!WaitFor(player, "main menu", 30000, [&] { return camera("Cam_MenuLevel"); }) ||
-        !Advance(player, 1000) || !capture("menu.bmp")) return false;
+        !Advance(player, 1000) || !capture("menu.bmp") || !MeasureFrameTiming(player, "menu")) return false;
 
     SDL_Window *window = SDL_GetKeyboardFocus();
     const bool zone = SDL_getenv("BALLANCE_SMOKE_ZONE") != nullptr;
@@ -139,7 +140,8 @@ bool CheckGame(CGamePlayer &player)
     if (!WaitFor(player, "visible player ball", 15000, [&] {
             auto *entity = ball();
             return entity && entity->IsVisible();
-        }) || !Advance(player, 2200) || !capture(zone ? "level13.bmp" : "level01.bmp")) return false;
+        }) || !Advance(player, 2200) || !capture(zone ? "level13.bmp" : "level01.bmp") ||
+        !MeasureFrameTiming(player, zone ? "level13" : "level01")) return false;
     VxStats stats{};
     render->GetStats(&stats);
     std::printf("Level %02d at %dx%d, %.1f smoothed fps, %d triangles\n", id, render->GetWidth(),

@@ -24,6 +24,8 @@ def main():
     parser.add_argument("--player", required=True, type=Path, help="PlayerRasterizerSmoke executable")
     parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
     parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
+    parser.add_argument("--frame-timing", choices=("system", "preferred"),
+                        help="measure uncapped update intervals with default or Windows preferred CPU sets")
     parser.add_argument("--twilight-zone", action="store_true", help="use Level 13 and its mouse picker")
     parser.add_argument("--background-keys", action="store_true",
                         help="address synthetic keyboard events by window ID when focus is unavailable")
@@ -70,6 +72,11 @@ def main():
                    option, "--verbose"]
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
                    BALLANCE_SMOKE_SESSION=str(session))
+        if args.frame_timing:
+            command.extend(["--unlock-framerate", "--always-handle-input"])
+            env["BALLANCE_SMOKE_FRAME_TIMING"] = args.frame_timing
+        else:
+            env.pop("BALLANCE_SMOKE_FRAME_TIMING", None)
         for key, enabled in (("BALLANCE_SMOKE_FULLSCREEN", args.fullscreen),
                              ("BALLANCE_SMOKE_BACKGROUND_KEYS", args.background_keys),
                              ("BALLANCE_SMOKE_ZONE", args.twilight_zone)):
@@ -104,6 +111,14 @@ def main():
         valid = drivers == [expected] and "Retrying with " not in log
     if not valid or "Game is playing." not in log:
         raise SystemExit(f"Unexpected rasterizer or retry count. See {output / 'Player.log'}")
+    if args.frame_timing:
+        lines = (output / "run.log").read_text(encoding="utf-8", errors="replace").splitlines()
+        for scene in ("menu", f"level{level}"):
+            prefix = f"Frame timing {scene} mode={args.frame_timing} "
+            samples = [line for line in lines if line.startswith(prefix)]
+            if len(samples) != 1:
+                raise SystemExit(f"Missing or duplicate {scene} timing. See {output / 'run.log'}")
+            print(samples[0])
     for name in frames:
         frame = (output / name).read_bytes()
         if frame[:2] != b"BM" or len(set(frame[54:])) < 16:
