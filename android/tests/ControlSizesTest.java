@@ -36,10 +36,14 @@ public final class ControlSizesTest {
         s.measure(1440, 960, 2, true);
         if (s.verticalPadding != 2 * s.padding || s.turnGap < 32)
             throw new AssertionError("unused thumb space or reduced camera gap");
-        int wide = s.keyWidth, tall = s.turnHeight, tool = s.toolHeight, pad = s.padSize;
+        int wide = s.keyWidth, tall = s.turnHeight, tool = s.toolHeight;
         s.measure(840, 520, 2, true);
-        if (s.keyWidth >= wide || s.turnHeight >= tall || s.toolHeight >= tool || s.padSize >= pad)
+        if (s.keyWidth >= wide || s.turnHeight >= tall || s.toolHeight >= tool)
             throw new AssertionError("controls did not shrink with the safe area");
+        s.measure(1440, 960, 2, false);
+        int pad = s.padSize;
+        s.measure(840, 520, 2, false);
+        if (s.padSize >= pad) throw new AssertionError("pad did not shrink with the safe area");
         s.measure(840, 400, 2, true);
         if (s.verticalPadding != s.padding || s.bottom != s.edge)
             throw new AssertionError("expanded hit areas without spare height");

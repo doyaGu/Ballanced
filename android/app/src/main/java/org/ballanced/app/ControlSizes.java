@@ -19,25 +19,30 @@ final class ControlSizes {
         toolHeight = Math.min(h / 5, clamp(h * 3 / 20, density, 48, 64));
 
         int room = h - toolHeight - gap;
-        padding = Math.min(room / 18, clamp(shorter / 30, density, 8, 16));
-        turnGap = Math.min(room / 12, clamp(shorter / 22, density, 16, 24));
         // Aim for the outer quarters and limit thumb reach on wide windows.
         int column = Math.min(w * 2 / 5, clamp(Math.min(w / 4, h * 8 / 15), density, 160, 224));
-        keyWidth = Math.max(0, column / 2 - padding);
         turnWidth = Math.min(column / 2, clamp(column * 2 / 5, density, 60, 92));
+        int cameraHeight = clamp(h / 6, density, 48, 72);
+        int margin = clamp(h / 10, density, 12, 60);
+        if (!split) {
+            turnHeight = Math.min(room / 2, cameraHeight);
+            padSize = Math.min(room, Math.min(column, clamp(h * 2 / 5, density, 144, 200)));
+            bottom = edge + Math.min(room - Math.max(padSize, 2 * turnHeight), margin);
+            return;
+        }
 
         // Reserve the gap and both camera rows before allocating the movement row.
-        int rows = split ? room - turnGap - 2 * padding : room;
-        turnHeight = Math.min(rows / (split ? 3 : 2), clamp(h / 6, density, 48, 72));
+        padding = Math.min(room / 18, clamp(shorter / 30, density, 8, 16));
+        turnGap = Math.min(room / 12, clamp(shorter / 22, density, 16, 24));
+        keyWidth = Math.max(0, column / 2 - padding);
+        int rows = room - turnGap - 2 * padding;
+        turnHeight = Math.min(rows / 3, cameraHeight);
         int target = clamp(h * 2 / 9, density, 56, 88);
         keyHeight = Math.min(target, Math.min(rows - 2 * turnHeight, (room - 2 * padding) / 2));
-        padSize = Math.min(room, Math.min(column, clamp(h * 2 / 5, density, 144, 200)));
-        int stack = split ? 2 * padding + Math.max(2 * keyHeight, keyHeight + turnGap + 2 * turnHeight)
-                : Math.max(padSize, 2 * turnHeight);
         // Expand both ends of the hit area without taking space from the camera gap.
-        int spare = room - stack;
-        int extra = split ? Math.min(padding, spare / 2) : 0;
+        int spare = Math.min(room - 2 * (padding + keyHeight), rows - keyHeight - 2 * turnHeight);
+        int extra = Math.min(padding, spare / 2);
         verticalPadding = padding + extra;
-        bottom = edge + Math.min(spare - 2 * extra, Math.max(0, clamp(h / 10, density, 12, 60) - extra));
+        bottom = edge + Math.min(spare - 2 * extra, Math.max(0, margin - extra));
     }
 }
