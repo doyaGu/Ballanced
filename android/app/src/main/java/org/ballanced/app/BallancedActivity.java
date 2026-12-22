@@ -154,8 +154,27 @@ public final class BallancedActivity extends ProjectActivity {
         if (selected) group.check(button.getId());
     }
 
-    private void showInput() {
+    private void showSettingsPage(LinearLayout panel, Button next) {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(0, dp(16), 0, 0);
+        actions.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, -2, 1);
+        end.setMarginStart(dp(12));
+        actions.addView(action("Done", true, dialog::dismiss), end);
+        panel.addView(actions);
+        dialog.setContentView(settingsPage(panel));
+        dialog.show();
+    }
+
+    private void showSettings() {
+        LinearLayout panel = settingsPanel("Settings");
+        panel.addView(option("widescreen", "Widescreen"));
+        panel.addView(option("playOpening", "Play opening"));
+        showSettingsPage(panel, action("Input", false, this::showInput));
+    }
+
+    private void showInput() {
         LinearLayout panel = settingsPanel("Input");
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         int current = savedLayout(preferences);
@@ -167,19 +186,11 @@ public final class BallancedActivity extends ProjectActivity {
         RadioGroup pause = choices(panel, "Pause button");
         choice(pause, "Left", left, () -> preferences.edit().putBoolean("pauseLeft", true).apply());
         choice(pause, "Right", !left, () -> preferences.edit().putBoolean("pauseLeft", false).apply());
-        pause.setPadding(0, 0, 0, dp(16));
-        LinearLayout actions = new LinearLayout(this);
-        actions.addView(action("Edit layout", false, () -> {
+        showSettingsPage(panel, action("Edit layout", false, () -> {
             TouchLayout preview = makeControls(new Directions(), preferences);
             showLayout(preview, savedLayout(preferences));
             new LayoutEditor(this, preview).show();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, -2, 1);
-        end.setMarginStart(dp(12));
-        actions.addView(action("Done", true, dialog::dismiss), end);
-        panel.addView(actions);
-        dialog.setContentView(settingsPage(panel));
-        dialog.show();
+        }));
     }
 
     @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
@@ -207,9 +218,7 @@ public final class BallancedActivity extends ProjectActivity {
         second.setMarginStart(dp(12));
         actions.addView(open == null ? action("Import folder", false, folder) : action("Change files", false, change), second);
         panel.addView(actions);
-        panel.addView(option("widescreen", "Widescreen"));
-        panel.addView(option("playOpening", "Play opening"));
-        panel.addView(action("Input", false, this::showInput));
+        panel.addView(action("Settings", false, this::showSettings));
         return settingsPage(panel);
     }
 
