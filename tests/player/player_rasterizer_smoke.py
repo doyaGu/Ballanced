@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
     parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
     parser.add_argument("--widescreen", action="store_true", help="check widescreen menus across window sizes")
+    parser.add_argument("--window-size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
+                        help="require the requested window size even when it is not a display mode")
     parser.add_argument("--opening", action="store_true", help="play and check the opening animation")
     parser.add_argument("--frame-timing", choices=("system", "preferred"),
                         help="measure uncapped update intervals with default or Windows preferred CPU sets")
@@ -77,6 +79,9 @@ def main():
                    option, "--verbose"]
         if args.widescreen:
             command.append("--widescreen")
+        if args.window_size:
+            width, height = args.window_size
+            command.extend(["--width", str(width), "--height", str(height)])
         if args.frame_timing or (args.background_keys and args.level != 13):
             command.append("--always-handle-input")
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
@@ -120,8 +125,11 @@ def main():
         valid = drivers == [expected] and "Retrying with " not in log
     if not valid or "Game is playing." not in log:
         raise SystemExit(f"Unexpected rasterizer or retry count. See {output / 'Player.log'}")
-    if args.frame_timing:
+    if args.frame_timing or args.window_size:
         lines = (output / "run.log").read_text(encoding="utf-8", errors="replace").splitlines()
+        if args.window_size and f"Game window {width}x{height}" not in lines:
+            raise SystemExit(f"Player did not retain {width}x{height}. See {output / 'run.log'}")
+    if args.frame_timing:
         for scene in ("menu", f"level{level}"):
             prefix = f"Frame timing {scene} mode={args.frame_timing} "
             samples = [line for line in lines if line.startswith(prefix)]

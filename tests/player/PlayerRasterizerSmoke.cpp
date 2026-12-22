@@ -304,6 +304,7 @@ bool CheckGame(CGamePlayer &player)
 
     int width = 0, height = 0;
     if (!SDL_GetWindowSize(window, &width, &height)) return false;
+    std::printf("Game window %dx%d\n", width, height);
     const int pixels = render->GetWidth();
     // Exercise the life animations at the 16:10 aspect ratio from issue #6.
     const int wideWidth = width + 80;
