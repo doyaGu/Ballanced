@@ -6,6 +6,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -176,6 +177,10 @@ public final class BallancedActivity extends ProjectActivity {
         return button;
     }
 
+    private static ColorStateList keyColors(int pressed, int idle) {
+        return new ColorStateList(new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{pressed, idle});
+    }
+
     private Button createKey(String text, int minSize, int maxSize) {
         Button button = new Button(this);
         button.setText(text);
@@ -184,14 +189,21 @@ public final class BallancedActivity extends ProjectActivity {
         button.setAutoSizeTextTypeUniformWithConfiguration(minSize, maxSize, 1, TypedValue.COMPLEX_UNIT_SP);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setTextColor(Color.WHITE);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(keyColors(ControlPad.ACTIVE, ControlPad.SURFACE));
+        shape.setStroke(dp(1), keyColors(ControlPad.HIGHLIGHT, ControlPad.BORDER));
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setBackground(new InsetDrawable(shape, dp(3)));
+        button.setTextColor(keyColors(ControlPad.INK, ControlPad.LABEL));
+        button.setShadowLayer(dp(2), 0, dp(1), ControlPad.SHADOW);
         return button;
     }
 
     private Button control(String text) {
         Button button = createKey(text, 9, 16);
         button.setPadding(dp(4), 0, dp(4), 0);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xbf17273b));
         return button;
     }
 
@@ -210,8 +222,6 @@ public final class BallancedActivity extends ProjectActivity {
         key.setClickable(false); // The pair owns the gesture across both buttons.
         key.setFocusable(false);
         key.setPadding(0, 0, 0, 0);
-        key.setBackgroundTintList(new android.content.res.ColorStateList(
-                new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{0xe244b6a3, 0xbf17273b}));
         return key;
     }
 

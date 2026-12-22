@@ -7,6 +7,13 @@ import android.view.MotionEvent;
 import android.view.View;
 
 final class ControlPad extends View {
+    static final int SURFACE = 0x660b192c;
+    static final int BORDER = 0x70e1efff;
+    static final int ACTIVE = 0xcfffc66d;
+    static final int HIGHLIGHT = 0xffffdfaa;
+    static final int INK = 0xff182434;
+    static final int LABEL = 0xf5ffffff;
+    static final int SHADOW = 0xbb061122;
     private static final String[] ARROWS = {"↖", "↑", "↗", "←", "", "→", "↙", "↓", "↘"};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Directions keys;
