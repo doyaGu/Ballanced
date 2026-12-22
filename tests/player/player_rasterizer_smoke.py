@@ -73,10 +73,12 @@ def main():
                    option, "--verbose"]
         if args.widescreen:
             command.append("--widescreen")
+        if args.frame_timing or (args.background_keys and not args.twilight_zone):
+            command.append("--always-handle-input")
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
                    BALLANCE_SMOKE_SESSION=str(session))
         if args.frame_timing:
-            command.extend(["--unlock-framerate", "--always-handle-input"])
+            command.append("--unlock-framerate")
             env["BALLANCE_SMOKE_FRAME_TIMING"] = args.frame_timing
         else:
             env.pop("BALLANCE_SMOKE_FRAME_TIMING", None)
