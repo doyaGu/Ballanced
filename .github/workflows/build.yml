@@ -18,6 +18,7 @@ on:
         default: all
         options:
           - all
+          - sdl-android-arm64
           - sdl-windows-x86-runtime
           - sdl-windows-x64-runtime
           - sdl-windows-arm64-runtime
@@ -43,6 +44,7 @@ concurrency:
 jobs:
   changes:
     name: Select changed modules
+    if: inputs.target != 'sdl-android-arm64'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -83,10 +85,13 @@ jobs:
     name: sdl-android-arm64
     needs: changes
     if: >-
-      (inputs.target || 'all') == 'all' &&
+      !cancelled() && (inputs.target == 'sdl-android-arm64' ||
+      (needs.changes.result == 'success' && (inputs.target || 'all') == 'all' &&
       (github.event_name != 'schedule' || needs.changes.outputs.build == 'true' ||
-       contains(fromJSON(needs.changes.outputs.scripts), 'android'))
+       contains(fromJSON(needs.changes.outputs.scripts), 'android'))))
     runs-on: ubuntu-24.04
+    env:
+      NEMO_ANDROID_NDK_VERSION: '28.2.13676358'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
@@ -95,7 +100,8 @@ jobs:
         run: ./cmake/UpdateSubmodules.ps1
       - name: Prepare Android tools
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.12674087"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NEMO_ANDROID_NDK_VERSION"
+          test -x "$ANDROID_HOME/ndk/$NEMO_ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
           cmake --version
           ninja --version
       - name: Validate AAR, native dependencies and debug APKs
