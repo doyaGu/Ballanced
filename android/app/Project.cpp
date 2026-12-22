@@ -3,6 +3,15 @@
 #include "GameConfig.h"
 #include "Hotfix.h"
 #include "InterfaceManager.h"
+#include <atomic>
+#include <jni.h>
+
+static std::atomic<bool> playOpening{true};
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_ballanced_app_BallancedActivity_setPlayOpening(JNIEnv *, jclass, jboolean play) {
+    playOpening = play == JNI_TRUE;
+}
 
 static void SelectScreenMode(CKRenderContext *render, int bpp) {
     CKContext *context = render->GetCKContext();
@@ -30,7 +39,10 @@ static bool Configure(CKLevel *level, const char *path) {
         SelectScreenMode(render, config.bpp);
     }
 
-    config.skipOpening = true;
+    // Older imports may omit the optional opening composition.
+    XString intro("Intro.nmo");
+    config.skipOpening = !playOpening ||
+        level->GetCKContext()->GetPathManager()->ResolveFileName(intro, DATA_PATH_IDX) != CK_OK;
     config.unlockWidescreen = true;
     config.unlockHighResolution = true;
     config.unlockFramerate = true;

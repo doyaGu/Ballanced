@@ -27,7 +27,13 @@ public final class BallancedActivity extends ProjectActivity {
     private int layout;
 
     @Override protected String title() { return "Ballanced"; }
-    @Override protected String projectLibrary() { return "ballanced"; }
+    private static native void setPlayOpening(boolean play);
+
+    @Override protected String projectLibrary() {
+        System.loadLibrary("ballanced");
+        setPlayOpening(getPreferences(MODE_PRIVATE).getBoolean("playOpening", true));
+        return "ballanced";
+    }
     @Override protected File contentRoot(File root, File entry) { return entry.getParentFile(); }
     @Override protected String description() {
         return "Choose your game folder or ZIP. Both 12 and 13 levels are supported. Reimporting keeps local progress.";
@@ -45,15 +51,25 @@ public final class BallancedActivity extends ProjectActivity {
         return new File(getFilesDir(), "saves/main");
     }
 
-    @Override protected void homeOptions(LinearLayout panel) {
+    private CheckBox option(String key, String label) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        CheckBox wide = new CheckBox(this);
-        wide.setText("Widescreen");
-        wide.setTextColor(Color.WHITE);
-        wide.setChecked(preferences.getBoolean("widescreen", true));
-        wide.setOnCheckedChangeListener((button, checked) ->
-                preferences.edit().putBoolean("widescreen", checked).apply());
-        panel.addView(wide, LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
+        CheckBox box = new CheckBox(this);
+        box.setText(label);
+        box.setTextColor(Color.WHITE);
+        box.setMinHeight(dp(48));
+        box.setPaddingRelative(dp(2), 0, dp(12), 0);
+        box.setChecked(preferences.getBoolean(key, true));
+        box.setOnCheckedChangeListener((button, checked) ->
+                preferences.edit().putBoolean(key, checked).apply());
+        return box;
+    }
+
+    @Override protected void homeOptions(LinearLayout panel) {
+        LinearLayout options = new LinearLayout(this);
+        options.setGravity(Gravity.CENTER);
+        options.addView(option("widescreen", "Widescreen"));
+        options.addView(option("playOpening", "Play opening"));
+        panel.addView(options);
     }
 
     @Override protected FrameLayout createStage() {
