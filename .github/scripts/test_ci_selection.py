@@ -4,6 +4,14 @@ from app_ci import classify
 
 
 class ApplicationSelectionTest(unittest.TestCase):
+    def test_android_changes_do_not_select_desktop_builds(self):
+        for path in ('android/app/CMakeLists.txt', 'Source/NeMo2/android/tests/check.py'):
+            result = classify([path])
+            self.assertEqual(result['scripts'], ['android'])
+            self.assertFalse(result['build'])
+            self.assertEqual(result['modules'], [])
+        self.assertEqual(classify(['android/README.md'])['scripts'], [])
+
     def test_nested_engine_documentation_does_not_run_application_tests(self):
         result = classify(['Source/NeMo2/README.md', 'Source/NeMo2/LICENSES/notice.txt', 'README.md'])
         self.assertFalse(result['build'])

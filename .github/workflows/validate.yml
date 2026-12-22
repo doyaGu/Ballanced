@@ -190,3 +190,6 @@ jobs:
     - name: Check player_sessions
       if: ${{ contains(fromJSON(needs.changes.outputs.scripts), 'player_sessions') }}
       run: python3 -B -m unittest discover -s .github/scripts -p "test_player_sessions.py"
+    - name: Check Android host tests
+      if: ${{ contains(fromJSON(needs.changes.outputs.scripts), 'android') }}
+      run: python3 Source/NeMo2/android/tests/check.py --out "$RUNNER_TEMP/tests" --consumer android

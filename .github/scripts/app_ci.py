@@ -26,6 +26,9 @@ def classify(paths):
     for path in paths:
         if documentation(path):
             continue
+        if path.startswith(('android/', 'Source/NeMo2/android/')):
+            scripts.add('android')
+            continue
         if path == 'Source/Player' or path.startswith('Source/Player/'):
             modules.add('player')
             test_only = path.startswith('Source/Player/tests/')
