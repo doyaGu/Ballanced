@@ -185,7 +185,9 @@ bool CheckGame(CGamePlayer &player)
         !Advance(player, 1000) || !capture("menu.bmp") || !MeasureFrameTiming(player, "menu")) return false;
 
     SDL_Window *window = SDL_GetKeyboardFocus();
-    const bool zone = SDL_getenv("BALLANCE_SMOKE_ZONE") != nullptr;
+    const char *selection = SDL_getenv("BALLANCE_SMOKE_LEVEL");
+    const int requested = selection ? SDL_atoi(selection) : 1;
+    const bool zone = requested == 13;
     // Keyboard events can address a single SDL window by ID in background
     // test sessions. The zone picker always needs foreground mouse focus.
     if (!window && !zone && SDL_getenv("BALLANCE_SMOKE_BACKGROUND_KEYS")) {
@@ -197,26 +199,36 @@ bool CheckGame(CGamePlayer &player)
     if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
     if (player.GetConfig().widescreen && !CheckWidescreen(player, window)) return false;
     if (!ConfirmMenuItem(player, window, "M_Main_But_1", 5) || !Advance(player, 1750)) return false;
-    if (!ConfirmMenuItem(player, window, zone ? "M_Start_But_13" : "M_Start_But_01", 14)) return false;
+    char button[32];
+    std::snprintf(button, sizeof(button), "M_Start_But_%02d", requested);
+    if (!ConfirmMenuItem(player, window, button, 14)) return false;
     if (zone && (!Advance(player, 4200) || !EnterZone(player, window))) return false;
     if (!WaitFor(player, "game camera", 45000, [&] { return camera("InGameCam"); })) return false;
 
     auto *level = static_cast<CKDataArray *>(ctx->GetObjectByNameAndClass("CurrentLevel", CKCID_DATAARRAY));
     int id = 0;
-    if (!level || !level->GetElementValue(0, 0, &id) || id != (zone ? 13 : 1))
+    if (!level || !level->GetElementValue(0, 0, &id) || id != requested)
         return SDL_SetError("Unexpected level %d", id);
     // Exit the authored tutorial via its normal key binding. A missing Text
     // directory leaves the camera running indefinitely with a hidden ball.
-    if (!zone && (!Advance(player, 2500) || !Press(player, window, SDL_SCANCODE_Q, 150))) return false;
-    auto ball = [&] {
-        return static_cast<CK3dEntity *>(ctx->GetObjectByNameAndParentClass(
-            zone ? "Ball_Stone" : "Ball_Wood", CKCID_3DENTITY, nullptr));
+    if (id == 1 && (!Advance(player, 2500) || !Press(player, window, SDL_SCANCODE_Q, 150))) return false;
+    auto *game = static_cast<CKBehavior *>(ctx->GetObjectByNameAndClass("Gameplay_Ingame", CKCID_BEHAVIOR));
+    auto ball = [&]() -> CK3dEntity * {
+        if (!game) return nullptr;
+        for (int i = 0; i < game->GetLocalParameterCount(); ++i) {
+            auto *param = game->GetLocalParameter(i);
+            if (param->GetName() && std::strcmp(param->GetName(), "ActiveBall") == 0)
+                return static_cast<CK3dEntity *>(param->GetValueObject());
+        }
+        return nullptr;
     };
+    char scene[24], path[32];
+    std::snprintf(scene, sizeof(scene), "level%02d", id);
+    std::snprintf(path, sizeof(path), "%s.bmp", scene);
     if (!WaitFor(player, "visible player ball", 15000, [&] {
             auto *entity = ball();
             return entity && entity->IsVisible();
-        }) || !Advance(player, 2200) || !capture(zone ? "level13.bmp" : "level01.bmp") ||
-        !MeasureFrameTiming(player, zone ? "level13" : "level01")) return false;
+        }) || !Advance(player, 2200) || !capture(path) || !MeasureFrameTiming(player, scene)) return false;
     VxStats stats{};
     render->GetStats(&stats);
     std::printf("Level %02d at %dx%d, %.1f smoothed fps, %d triangles\n", id, render->GetWidth(),

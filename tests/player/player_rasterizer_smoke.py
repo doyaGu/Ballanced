@@ -27,7 +27,10 @@ def main():
     parser.add_argument("--widescreen", action="store_true", help="check widescreen menus across window sizes")
     parser.add_argument("--frame-timing", choices=("system", "preferred"),
                         help="measure uncapped update intervals with default or Windows preferred CPU sets")
-    parser.add_argument("--twilight-zone", action="store_true", help="use Level 13 and its mouse picker")
+    levels = parser.add_mutually_exclusive_group()
+    levels.add_argument("--level", type=int, choices=range(1, 14), default=1)
+    levels.add_argument("--twilight-zone", action="store_const", const=13, dest="level",
+                        help="use Level 13 and its mouse picker")
     parser.add_argument("--background-keys", action="store_true",
                         help="address synthetic keyboard events by window ID when focus is unavailable")
     parser.add_argument("--expected-auto", choices=("sdlgpu", "opengl", "webgpu"), default="sdlgpu",
@@ -42,7 +45,7 @@ def main():
     stage = args.stage.resolve(strict=True)
     player = args.player.resolve(strict=True)
     output = args.output.resolve()
-    level = "13" if args.twilight_zone else "01"
+    level = f"{args.level:02d}"
     if not (stage / "Text").is_dir() or not (stage / f"3D Entities/Level/Level_{level}.NMO").is_file():
         parser.error(f"an asset-backed stage including Level {level} and Text is required")
     output.mkdir(parents=True, exist_ok=False)
@@ -73,18 +76,17 @@ def main():
                    option, "--verbose"]
         if args.widescreen:
             command.append("--widescreen")
-        if args.frame_timing or (args.background_keys and not args.twilight_zone):
+        if args.frame_timing or (args.background_keys and args.level != 13):
             command.append("--always-handle-input")
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
-                   BALLANCE_SMOKE_SESSION=str(session))
+                   BALLANCE_SMOKE_SESSION=str(session), BALLANCE_SMOKE_LEVEL=level)
         if args.frame_timing:
             command.append("--unlock-framerate")
             env["BALLANCE_SMOKE_FRAME_TIMING"] = args.frame_timing
         else:
             env.pop("BALLANCE_SMOKE_FRAME_TIMING", None)
         for key, enabled in (("BALLANCE_SMOKE_FULLSCREEN", args.fullscreen),
-                             ("BALLANCE_SMOKE_BACKGROUND_KEYS", args.background_keys),
-                             ("BALLANCE_SMOKE_ZONE", args.twilight_zone)):
+                             ("BALLANCE_SMOKE_BACKGROUND_KEYS", args.background_keys)):
             if enabled:
                 env[key] = "1"
             else:
