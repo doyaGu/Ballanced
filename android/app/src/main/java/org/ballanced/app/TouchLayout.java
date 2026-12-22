@@ -99,14 +99,11 @@ final class TouchLayout extends FrameLayout {
         requestLayout();
     }
 
-    private void clearTransforms() {
-        for (int i = 0; i < getChildCount(); ++i) {
-            View key = getChildAt(i);
-            key.setScaleX(1);
-            key.setScaleY(1);
-            key.setTranslationX(0);
-            key.setTranslationY(0);
-        }
+    private static void resetPosition(View key) {
+        key.setScaleX(1);
+        key.setScaleY(1);
+        key.setTranslationX(0);
+        key.setTranslationY(0);
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -115,43 +112,49 @@ final class TouchLayout extends FrameLayout {
     }
 
     void restoreProfile() {
-        clearTransforms();
-        boolean custom = false;
         for (int i = 0; i < getChildCount(); ++i) {
             View key = getChildAt(i);
             if (key.getVisibility() != VISIBLE) continue;
             String prefix = profile + key.getTag();
-            if (!settings.contains(prefix + ".scale")) continue;
+            if (!settings.contains(prefix + ".scale")) {
+                resetPosition(key);
+                continue;
+            }
             position(key, getPaddingLeft() + settings.getFloat(prefix + ".x", 0) * safeWidth(),
                     getPaddingTop() + settings.getFloat(prefix + ".y", 0) * safeHeight(),
                     settings.getFloat(prefix + ".scale", 1));
-            custom = true;
         }
-        // A narrower window may not fit a saved layout. Keep the profile for later.
-        if (custom) {
-            for (int i = 0; i < getChildCount(); ++i) {
-                View key = getChildAt(i);
-                if (key.getVisibility() == VISIBLE && overlaps(key)) {
-                    clearTransforms();
-                    break;
-                }
+        // Restoring a default can displace another custom key. Recheck only until
+        // the remaining transforms fit, without changing the saved profile.
+        for (int i = 0; i < getChildCount(); ++i) {
+            View key = getChildAt(i);
+            if (key.getVisibility() == VISIBLE && !key.getMatrix().isIdentity() && overlaps(key)) {
+                resetPosition(key);
+                i = -1;
             }
         }
     }
 
-    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
-        Insets safe;
+    private static Insets safeInsets(WindowInsets insets) {
         if (Build.VERSION.SDK_INT >= 30) {
-            safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+            return insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
                     | WindowInsets.Type.systemGestures());
-        } else {
-            safe = Insets.max(insets.getSystemWindowInsets(), insets.getSystemGestureInsets());
-            DisplayCutout cutout = insets.getDisplayCutout();
-            if (cutout != null) safe = Insets.max(safe, Insets.of(cutout.getSafeInsetLeft(),
-                    cutout.getSafeInsetTop(), cutout.getSafeInsetRight(), cutout.getSafeInsetBottom()));
         }
-        setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        Insets safe = Insets.max(insets.getSystemWindowInsets(), insets.getSystemGestureInsets());
+        DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout == null) return safe;
+        return Insets.max(safe, Insets.of(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(),
+                cutout.getSafeInsetRight(), cutout.getSafeInsetBottom()));
+    }
+
+    static WindowInsets applySafeArea(View view, WindowInsets insets) {
+        Insets safe = safeInsets(insets);
+        view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
         return insets;
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        return applySafeArea(this, insets);
     }
 
     private void place(View child, int gravity, int width, int height, int margin) {

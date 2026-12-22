@@ -44,6 +44,17 @@ public final class ControlSizesTest {
             if (s.actionsFit(320, split)) throw new AssertionError("narrow window");
         }
         for (float density : new float[]{1, 1.5f, 2.625f, 3.5f}) {
+            // Sweep safe widths across both action placements, including odd pixels
+            // left after subtracting a cutout and gesture insets.
+            for (boolean split : new boolean[]{true, false}) {
+                int h = Math.round(250 * density);
+                boolean inline = false;
+                for (int w = Math.round(300 * density); w <= Math.round(930 * density); ++w) {
+                    check(s, w, h, density, split);
+                    inline |= s.actionsFit(w, split);
+                }
+                if (!inline) throw new AssertionError("actions never returned to the sides");
+            }
             for (int w : new int[]{280, 360, 540, 720, 900, 1280}) {
                 for (int h : new int[]{200, 240, 320, 360, 460, 800}) {
                     check(s, Math.round(w * density), Math.round(h * density), density, true);
