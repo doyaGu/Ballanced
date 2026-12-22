@@ -282,14 +282,13 @@ public final class BallancedActivity extends ProjectActivity {
 
     @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
         LinearLayout panel = settingsPanel(title());
-        TextView note = new TextView(this);
-        note.setText(message != null ? message : open == null
-                ? "Import your game files once. They stay on this device."
-                : "Game files saved on this device");
-        note.setTextSize(15);
-        note.setTextColor(message == null ? 0xffc1d6e3 : 0xffffbc89);
-        note.setPadding(0, dp(3), 0, dp(22));
-        panel.addView(note);
+        if (message != null || open == null) {
+            TextView note = new TextView(this);
+            note.setText(message != null ? message : "Import your game files once. They stay on this device.");
+            note.setTextSize(15);
+            note.setTextColor(message == null ? 0xffc1d6e3 : 0xffffbc89);
+            panel.addView(note);
+        }
 
         Runnable change = () -> new AlertDialog.Builder(this)
                 .setTitle("Replace game files")
@@ -298,7 +297,7 @@ public final class BallancedActivity extends ProjectActivity {
                 .setNegativeButton("Folder", (dialog, which) -> folder.run())
                 .setNeutralButton("Cancel", null).show();
         LinearLayout actions = new LinearLayout(this);
-        actions.setPadding(0, 0, 0, dp(16));
+        actions.setPadding(0, dp(16), 0, dp(16));
         actions.addView(open == null ? action("Import ZIP", true, zip) : action("Play", true, open),
                 new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
