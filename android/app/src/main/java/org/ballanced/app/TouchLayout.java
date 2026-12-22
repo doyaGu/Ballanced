@@ -1,48 +1,142 @@
 package org.ballanced.app;
 
-import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.graphics.Insets;
 import android.os.Build;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 /** Apply insets to the controls independently of the game surface. */
 final class TouchLayout extends FrameLayout {
-    final LinearLayout tools, vertical, horizontal, turns;
-    private final View pad, topView, pause, ok, skip;
+    final LinearLayout vertical, horizontal;
+    final Button topView, pause, ok, skip, turnLeft, turnRight, toggle, name;
+    final ControlPad pad;
     private final boolean pauseLeft;
     private final ControlSizes sizes = new ControlSizes();
+    private final SharedPreferences settings;
+    private String profile;
 
-    TouchLayout(Context context, View pad, View topView, View pause, View ok, View skip,
-                boolean pauseLeft) {
-        super(context);
-        this.pad = pad;
-        this.topView = topView;
+    TouchLayout(BallancedActivity activity, ControlPad pad, SharedPreferences settings) {
+        super(activity);
+        this.settings = settings;
+        pauseLeft = settings.getBoolean("pauseLeft", false);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        addView(pad);
-        addView(topView);
-        tools = row();
-        this.pause = pause;
-        this.ok = ok;
-        this.skip = skip;
-        this.pauseLeft = pauseLeft;
-        addView(pause);
-        addView(ok);
-        addView(skip);
-        turns = row();
-        horizontal = row();
-        vertical = row();
+        this.pad = add("pad", pad);
+        topView = add("top", activity.control("Hold for top view"));
+        pause = add("pause", activity.control("Pause"));
+        ok = add("ok", activity.control("OK"));
+        skip = add("skip", activity.control("Skip"));
+        turnLeft = add("turnL", activity.control("Turn L"));
+        turnRight = add("turnR", activity.control("Turn R"));
+        toggle = add("layout", activity.control(""));
+        name = add("name", activity.control("Name"));
+        horizontal = add("horizontal", new LinearLayout(activity));
+        vertical = add("vertical", new LinearLayout(activity));
         vertical.setOrientation(LinearLayout.VERTICAL);
     }
 
-    private LinearLayout row() {
-        LinearLayout group = new LinearLayout(getContext());
-        addView(group);
-        return group;
+    private <T extends View> T add(String key, T view) {
+        view.setTag(key);
+        addView(view);
+        return view;
+    }
+
+    void selectProfile(int layout) {
+        profile = "touch." + layout + (pauseLeft ? ".left." : ".right.");
+        requestLayout();
+    }
+
+    private int safeWidth() { return getWidth() - getPaddingLeft() - getPaddingRight(); }
+    private int safeHeight() { return getHeight() - getPaddingTop() - getPaddingBottom(); }
+
+    // Android maps pointer coordinates through the inverse view transform, including
+    // the padding and the sliding boundary inside each direction pair.
+    void position(View key, float x, float y, float scale) {
+        float w = key.getWidth(), h = key.getHeight();
+        if (w == 0 || h == 0 || safeWidth() <= 0 || safeHeight() <= 0) return;
+        scale = Math.min(scale, Math.min(safeWidth() / w, safeHeight() / h));
+        float dx = w * scale / 2, dy = h * scale / 2;
+        x = Math.max(getPaddingLeft() + dx, Math.min(x, getWidth() - getPaddingRight() - dx));
+        y = Math.max(getPaddingTop() + dy, Math.min(y, getHeight() - getPaddingBottom() - dy));
+        key.setScaleX(scale);
+        key.setScaleY(scale);
+        key.setX(x - w / 2);
+        key.setY(y - h / 2);
+    }
+
+    private final Rect bounds = new Rect(), other = new Rect();
+
+    boolean overlaps(View key) {
+        key.getHitRect(bounds);
+        for (int i = 0; i < getChildCount(); ++i) {
+            View child = getChildAt(i);
+            if (child == key || child.getVisibility() != VISIBLE) continue;
+            child.getHitRect(other);
+            if (Rect.intersects(bounds, other)) return true;
+        }
+        return false;
+    }
+
+    void save(View key) {
+        String prefix = profile + key.getTag();
+        settings.edit()
+                .putFloat(prefix + ".x", (key.getX() + key.getWidth() / 2f - getPaddingLeft()) / safeWidth())
+                .putFloat(prefix + ".y", (key.getY() + key.getHeight() / 2f - getPaddingTop()) / safeHeight())
+                .putFloat(prefix + ".scale", key.getScaleX()).apply();
+    }
+
+    void resetProfile() {
+        SharedPreferences.Editor edit = settings.edit();
+        for (String key : settings.getAll().keySet())
+            if (key.startsWith(profile)) edit.remove(key);
+        edit.apply();
+        requestLayout();
+    }
+
+    private void clearTransforms() {
+        for (int i = 0; i < getChildCount(); ++i) {
+            View key = getChildAt(i);
+            key.setScaleX(1);
+            key.setScaleY(1);
+            key.setTranslationX(0);
+            key.setTranslationY(0);
+        }
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        restoreProfile();
+    }
+
+    void restoreProfile() {
+        clearTransforms();
+        boolean custom = false;
+        for (int i = 0; i < getChildCount(); ++i) {
+            View key = getChildAt(i);
+            if (key.getVisibility() != VISIBLE) continue;
+            String prefix = profile + key.getTag();
+            if (!settings.contains(prefix + ".scale")) continue;
+            position(key, getPaddingLeft() + settings.getFloat(prefix + ".x", 0) * safeWidth(),
+                    getPaddingTop() + settings.getFloat(prefix + ".y", 0) * safeHeight(),
+                    settings.getFloat(prefix + ".scale", 1));
+            custom = true;
+        }
+        // A narrower window may not fit a saved layout. Keep the profile for later.
+        if (custom) {
+            for (int i = 0; i < getChildCount(); ++i) {
+                View key = getChildAt(i);
+                if (key.getVisibility() == VISIBLE && overlaps(key)) {
+                    clearTransforms();
+                    break;
+                }
+            }
+        }
     }
 
     @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
@@ -71,8 +165,9 @@ final class TouchLayout extends FrameLayout {
         params.height = height;
         params.leftMargin = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT ? inset : 0;
         params.rightMargin = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT ? inset : 0;
-        if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP) params.topMargin = margin;
-        else params.bottomMargin = margin;
+        boolean top = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP;
+        params.topMargin = top ? margin : 0;
+        params.bottomMargin = top ? 0 : margin;
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -93,11 +188,13 @@ final class TouchLayout extends FrameLayout {
         } else {
             place(pad, left, s.padSize, s.padSize, s.bottom);
         }
-        place(turns, right, 2 * s.turnWidth, s.turnHeight, camera);
+        place(turnLeft, right, s.turnWidth, s.turnHeight, camera, s.edge + s.turnWidth);
+        place(turnRight, right, s.turnWidth, s.turnHeight, camera);
         place(topView, right, 2 * s.turnWidth, s.turnHeight, camera + s.turnHeight);
         int primary = pauseLeft ? left : right, secondary = pauseLeft ? right : left;
         if (s.actionsFit(width, split)) {
-            place(tools, Gravity.TOP | Gravity.LEFT, 2 * s.toolWidth, s.toolHeight, s.edge);
+            place(toggle, Gravity.TOP | Gravity.LEFT, s.toolWidth, s.toolHeight, s.edge);
+            place(name, Gravity.TOP | Gravity.LEFT, s.toolWidth, s.toolHeight, s.edge, s.edge + s.toolWidth);
             int low = s.bottom + (split ? s.verticalPadding : 0);
             int center = split ? s.keyHeight : s.padSize / 2;
             int pauseCenter = split && !pauseLeft ? s.keyHeight / 2 : center;
@@ -110,7 +207,8 @@ final class TouchLayout extends FrameLayout {
         } else {
             // Narrow windows have room for just one toolbar above the controls.
             int side = Gravity.TOP | (pauseLeft ? Gravity.RIGHT : Gravity.LEFT);
-            place(tools, side, 2 * s.toolWidth, s.toolHeight, s.edge);
+            place(toggle, side, s.toolWidth, s.toolHeight, s.edge);
+            place(name, side, s.toolWidth, s.toolHeight, s.edge, s.edge + s.toolWidth);
             place(skip, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 2 * s.toolWidth);
             place(ok, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 3 * s.toolWidth);
             int above = pauseLeft ? s.bottom + (split ? 2 * (s.keyHeight + s.verticalPadding) : s.padSize)

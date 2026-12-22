@@ -31,7 +31,6 @@ import java.util.function.Consumer;
 public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
     private Directions keys;
-    private ControlPad pad;
     private TouchLayout controls;
     private int layout;
 
@@ -169,7 +168,16 @@ public final class BallancedActivity extends ProjectActivity {
         choice(pause, "Left", left, () -> preferences.edit().putBoolean("pauseLeft", true).apply());
         choice(pause, "Right", !left, () -> preferences.edit().putBoolean("pauseLeft", false).apply());
         pause.setPadding(0, 0, 0, dp(16));
-        panel.addView(action("Done", true, dialog::dismiss));
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(action("Edit layout", false, () -> {
+            TouchLayout preview = makeControls(new Directions(), preferences);
+            showLayout(preview, savedLayout(preferences));
+            new LayoutEditor(this, preview).show();
+        }), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, -2, 1);
+        end.setMarginStart(dp(12));
+        actions.addView(action("Done", true, dialog::dismiss), end);
+        panel.addView(actions);
         dialog.setContentView(settingsPage(panel));
         dialog.show();
     }
@@ -225,8 +233,7 @@ public final class BallancedActivity extends ProjectActivity {
         return classic;
     }
 
-    private Button hold(String text, Consumer<Boolean> change) {
-        Button button = control(text);
+    private void hold(Button button, Consumer<Boolean> change) {
         button.setOnTouchListener((v, e) -> {
             int action = e.getActionMasked();
             boolean down = action == MotionEvent.ACTION_DOWN;
@@ -236,7 +243,6 @@ public final class BallancedActivity extends ProjectActivity {
             }
             return true;
         });
-        return button;
     }
 
     private static ColorStateList keyColors(int pressed, int idle) {
@@ -263,7 +269,7 @@ public final class BallancedActivity extends ProjectActivity {
         return button;
     }
 
-    private Button control(String text) {
+    Button control(String text) {
         Button button = createKey(text, 9, 16);
         button.setPadding(dp(4), 0, dp(4), 0);
         return button;
@@ -338,18 +344,25 @@ public final class BallancedActivity extends ProjectActivity {
     }
 
     private void resetDirections() {
-        pad.reset();
+        controls.pad.reset();
         controls.vertical.setPressed(false);
         controls.horizontal.setPressed(false);
     }
 
-    private void showLayout(Button toggle) {
-        pad.setButtons(layout == DPAD);
-        resetDirections();
-        pad.setVisibility(layout == KEYS ? View.GONE : View.VISIBLE);
-        controls.vertical.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
-        controls.horizontal.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
-        toggle.setText(layout == STICK ? "Keys" : layout == KEYS ? "D-pad" : "Stick");
+    private TouchLayout makeControls(Directions directions, SharedPreferences preferences) {
+        TouchLayout panel = new TouchLayout(this, new ControlPad(this, directions), preferences);
+        bindArrows(panel.vertical);
+        bindArrows(panel.horizontal);
+        return panel;
+    }
+
+    private void showLayout(TouchLayout panel, int mode) {
+        panel.selectProfile(mode);
+        panel.pad.setButtons(mode == DPAD);
+        panel.pad.setVisibility(mode == KEYS ? View.GONE : View.VISIBLE);
+        panel.vertical.setVisibility(mode == KEYS ? View.VISIBLE : View.GONE);
+        panel.horizontal.setVisibility(mode == KEYS ? View.VISIBLE : View.GONE);
+        panel.toggle.setText(mode == STICK ? "Keys" : mode == KEYS ? "D-pad" : "Stick");
     }
 
     @Override protected void controls(File file) {
@@ -357,30 +370,26 @@ public final class BallancedActivity extends ProjectActivity {
         layout = savedLayout(preferences);
         keys = new Directions();
         view.setKeySource(Directions.SCANS, keys::poll);
-        pad = new ControlPad(this, keys);
-        controls = new TouchLayout(this, pad, hold("Hold for top view", down -> view.sendKey(44, down)),
-                hold("Pause", down -> view.sendKey(41, down)), hold("OK", down -> view.sendKey(40, down)),
-                hold("Skip", down -> view.sendKey(20, down)), preferences.getBoolean("pauseLeft", false));
-        bindArrows(controls.vertical);
-        bindArrows(controls.horizontal);
-        addKey(controls.turns, hold("Turn L", down -> { if (down) keys.turn(Directions.LEFT); }));
-        addKey(controls.turns, hold("Turn R", down -> { if (down) keys.turn(Directions.RIGHT); }));
-        Button toggle = control("");
-        showLayout(toggle);
-        toggle.setOnClickListener(v -> {
+        controls = makeControls(keys, preferences);
+        hold(controls.topView, down -> view.sendKey(44, down));
+        hold(controls.pause, down -> view.sendKey(41, down));
+        hold(controls.ok, down -> view.sendKey(40, down));
+        hold(controls.skip, down -> view.sendKey(20, down));
+        hold(controls.turnLeft, down -> { if (down) keys.turn(Directions.LEFT); });
+        hold(controls.turnRight, down -> { if (down) keys.turn(Directions.RIGHT); });
+        showLayout(controls, layout);
+        controls.toggle.setOnClickListener(v -> {
             layout = layout == DPAD ? STICK : layout + 1;
-            showLayout(toggle);
+            resetDirections();
+            showLayout(controls, layout);
             preferences.edit().putInt("layout", layout).apply();
         });
-        addKey(controls.tools, toggle);
-        Button text = control("Name");
-        text.setOnClickListener(v -> enterName());
-        addKey(controls.tools, text);
+        controls.name.setOnClickListener(v -> enterName());
         stage.addView(controls);
     }
 
     @Override protected void releaseControls() {
-        if (pad == null) return;
+        if (controls == null) return;
         resetDirections();
         view.sendKey(44, false);
         view.sendKey(40, false);
