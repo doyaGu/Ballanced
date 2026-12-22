@@ -33,6 +33,13 @@ An existing `sdlgpu` selection stays explicit. To enable automatic selection
 permanently, set `Rasterizer = auto` in the Graphics section of Player.ini.
 Command-line selections and automatic retries apply to the current run only.
 
+For widescreen on Windows, Linux or macOS, start Player with
+`--widescreen --width 1920 --height 1080` using a supported display mode.
+To keep the layout, set `Widescreen = 1` under `[Graphics]` in `Player.ini`.
+The default is off. Leave `ApplyHotfix` enabled. The older `UnlockWidescreen`
+setting still only unlocks resolutions. On [Android](android/README.md), the
+launcher remembers the Widescreen checkbox. Clear it for a centered 4:3 view.
+
 Source builds can enable the [WebGPU rasterizer](Source/NeMo2/Source/RenderEngine/src/CKRasterizer/CKWebGPURasterizer/README.md)
 with Dawn or wgpu-native. Select it with `--rasterizer webgpu`. In automatic
 mode it follows SDL_GPU and OpenGL when compiled. See the [Web Player guide](web/README.md)

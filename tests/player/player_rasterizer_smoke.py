@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--player", required=True, type=Path, help="PlayerRasterizerSmoke executable")
     parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
     parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
+    parser.add_argument("--widescreen", action="store_true", help="check widescreen menus across window sizes")
     parser.add_argument("--frame-timing", choices=("system", "preferred"),
                         help="measure uncapped update intervals with default or Windows preferred CPU sets")
     parser.add_argument("--twilight-zone", action="store_true", help="use Level 13 and its mouse picker")
@@ -70,6 +71,8 @@ def main():
                    f"--render-engine-path={engines}", f"--manager-path={stage / 'Managers'}",
                    f"--building-block-path={stage / 'BuildingBlocks'}", f"--plugin-path={stage / 'Plugins'}",
                    option, "--verbose"]
+        if args.widescreen:
+            command.append("--widescreen")
         env = dict(os.environ, BALLANCE_USER_CONFIG_HOME=str(session / "settings"),
                    BALLANCE_SMOKE_SESSION=str(session))
         if args.frame_timing:

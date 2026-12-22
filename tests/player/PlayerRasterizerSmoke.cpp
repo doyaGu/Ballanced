@@ -116,6 +116,34 @@ bool CheckLifeHud(CGamePlayer &player)
     return check("Life_Up", start.x - 0.0387f) && check("Sub Life", start.x);
 }
 
+bool CheckWidescreen(CGamePlayer &player, SDL_Window *window)
+{
+    auto *render = player.GetRenderContext();
+    constexpr CKDWORD flags = CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA;
+    if ((render->GetCurrentRenderOptions() & (flags | CK_RENDER_USECAMERARATIO)) != flags)
+        return SDL_SetError("Unexpected widescreen render options");
+    auto *panel = static_cast<CK2dEntity *>(player.GetCKContext()->GetObjectByNameAndClass(
+        "M_BlackScreen", CKCID_2DENTITY));
+    if (!panel) return SDL_SetError("Missing menu panel");
+    int width, height;
+    if (!SDL_GetWindowSize(window, &width, &height)) return false;
+    auto resize = [&](int w, int h) {
+        if (!SDL_SetWindowSize(window, w, h) || !SDL_SyncWindow(window)) return false;
+        int x, y;
+        if (!SDL_GetWindowSizeInPixels(window, &x, &y) ||
+            !WaitFor(player, "menu resize", 5000, [&] {
+                return render->GetWidth() == x && render->GetHeight() == y;
+            }) || !Advance(player, 150)) return false;
+        VxRect rect;
+        panel->GetRect(rect);
+        float expected = 0.4f * XMin(float(x), float(y) * 16 / 9);
+        if (std::fabs(rect.GetWidth() - expected) > 1 || std::fabs(rect.GetHCenter() - x * .5f) > 1)
+            return SDL_SetError("Menu width %.2f at %dx%d, expected %.2f", rect.GetWidth(), x, y, expected);
+        return true;
+    };
+    return resize(960, 540) && resize(800, 600) && resize(960, 540) && resize(width, height);
+}
+
 bool CheckGame(CGamePlayer &player)
 {
     auto *ctx = player.GetCKContext();
@@ -141,6 +169,7 @@ bool CheckGame(CGamePlayer &player)
         SDL_free(windows);
     }
     if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
+    if (player.GetConfig().widescreen && !CheckWidescreen(player, window)) return false;
     if (!Press(player, window, SDL_SCANCODE_RETURN, 150) || !Advance(player, 1750)) return false;
     if (zone) {
         for (int i = 0; i < 2; ++i)
