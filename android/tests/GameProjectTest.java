@@ -59,6 +59,21 @@ public final class GameProjectTest {
                 if (i >= 12) throw e;
             }
         }
+        GameProject game = new GameProject(root);
+        String path = game.entryPath(root);
+        File text = new File(root, "Text");
+        put(root, "nested/base.cmo");
+        File nested = new File(root, "nested/base.cmo");
+        if (!nested.equals(GameProject.cachedEntry(root, root.getName() + "/nested/base.cmo")))
+            throw new AssertionError("Nested game entry");
+        Files.delete(nested.toPath());
+        if (!game.entry.equals(GameProject.cachedEntry(root, path)) ||
+                GameProject.cachedEntry(root, null) != null ||
+                GameProject.cachedEntry(text, path) != null ||
+                GameProject.cachedEntry(text, "Text/../base.CMO") != null ||
+                GameProject.cachedEntry(root, root.getName() + "/database.tdb") != null ||
+                GameProject.cachedEntry(root, root.getName() + "/missing/base.cmo") != null)
+            throw new AssertionError("Only reuse a valid entry from the active import");
         if (Directions.joystick(.1f, .1f, 0) != 0 || Directions.buttons(0, 0, 0) != 0)
             throw new AssertionError("dead zone");
         int[] expected = {12, 8, 9, 4, 0, 1, 6, 2, 3};

@@ -1,16 +1,22 @@
 package org.ballanced.app;
 
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Toast;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
 
 import org.nemo2.android.ProjectActivity;
 import java.io.File;
@@ -23,10 +29,10 @@ public final class BallancedActivity extends ProjectActivity {
     private Directions keys;
     private ControlPad pad;
     private TouchLayout controls;
-    private int levels;
     private int layout;
 
     @Override protected String title() { return "Ballanced"; }
+    @Override protected boolean openOnStart() { return true; }
     private static native void setPlayOpening(boolean play);
 
     @Override protected String projectLibrary() {
@@ -35,15 +41,17 @@ public final class BallancedActivity extends ProjectActivity {
         return "ballanced";
     }
     @Override protected File contentRoot(File root, File entry) { return entry.getParentFile(); }
-    @Override protected String description() {
-        return "Choose your game folder or ZIP. Both 12 and 13 levels are supported. Reimporting keeps local progress.";
-    }
 
     @Override protected ArrayList<File> entries(File root) throws IOException {
-        GameProject game = new GameProject(root);
-        levels = game.levels;
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        File entry = GameProject.cachedEntry(root, preferences.getString("gameEntry", null));
+        if (entry == null) {
+            GameProject game = new GameProject(root);
+            entry = game.entry;
+            preferences.edit().putString("gameEntry", game.entryPath(root)).apply();
+        }
         ArrayList<File> files = new ArrayList<>();
-        files.add(game.entry);
+        files.add(entry);
         return files;
     }
 
@@ -51,25 +59,87 @@ public final class BallancedActivity extends ProjectActivity {
         return new File(getFilesDir(), "saves/main");
     }
 
-    private CheckBox option(String key, String label) {
+    private Switch option(String key, String label) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        CheckBox box = new CheckBox(this);
+        Switch box = new Switch(this);
         box.setText(label);
+        box.setTextSize(16);
         box.setTextColor(Color.WHITE);
         box.setMinHeight(dp(48));
-        box.setPaddingRelative(dp(2), 0, dp(12), 0);
+        box.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{0xffffc66d, 0xff9daebd}));
         box.setChecked(preferences.getBoolean(key, true));
         box.setOnCheckedChangeListener((button, checked) ->
                 preferences.edit().putBoolean(key, checked).apply());
         return box;
     }
 
-    @Override protected void homeOptions(LinearLayout panel) {
-        LinearLayout options = new LinearLayout(this);
-        options.setGravity(Gravity.CENTER);
-        options.addView(option("widescreen", "Widescreen"));
-        options.addView(option("playOpening", "Play opening"));
-        panel.addView(options);
+    private Button action(String text, boolean primary, Runnable click) {
+        Button button = button(text, click);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(primary ? 0xffffc66d : 0x253b5569);
+        if (!primary) shape.setStroke(dp(1), 0x708cafc6);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40ffffff), shape, null));
+        button.setTextColor(primary ? 0xff182434 : Color.WHITE);
+        button.setTextSize(16);
+        button.setMinHeight(dp(50));
+        button.setPadding(dp(8), dp(8), dp(8), dp(8));
+        return button;
+    }
+
+    @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
+        FrameLayout page = new FrameLayout(this);
+        page.addView(new Horizon(this));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        page.addView(scroll);
+        LinearLayout panel = new LinearLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int space = MeasureSpec.getSize(width);
+                int left = Math.round(space * .08f);
+                int size = Math.min(dp(368), Math.max(dp(300), Math.round(space * .40f)));
+                setPadding(left, dp(16), Math.max(left, space - left - size), dp(16));
+                super.onMeasure(width, height);
+            }
+        };
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        scroll.addView(panel, -1, -2);
+
+        TextView heading = new TextView(this);
+        heading.setText(title());
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(46);
+        heading.setLetterSpacing(-.04f);
+        heading.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
+        panel.addView(heading);
+        TextView note = new TextView(this);
+        note.setText(message != null ? message : open == null
+                ? "Import your game files once. They stay on this device."
+                : "Game files saved on this device");
+        note.setTextSize(15);
+        note.setTextColor(message == null ? 0xffc1d6e3 : 0xffffbc89);
+        note.setPadding(0, dp(3), 0, dp(22));
+        panel.addView(note);
+
+        Runnable change = () -> new AlertDialog.Builder(this)
+                .setTitle("Replace game files")
+                .setMessage("Your saved progress will be kept.")
+                .setPositiveButton("ZIP file", (dialog, which) -> zip.run())
+                .setNegativeButton("Folder", (dialog, which) -> folder.run())
+                .setNeutralButton("Cancel", null).show();
+        LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(0, 0, 0, dp(16));
+        actions.addView(open == null ? action("Import ZIP", true, zip) : action("Play", true, open),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
+        second.setMarginStart(dp(12));
+        actions.addView(open == null ? action("Import folder", false, folder) : action("Change files", false, change), second);
+        panel.addView(actions);
+        panel.addView(option("widescreen", "Widescreen"));
+        panel.addView(option("playOpening", "Play opening"));
+        return page;
     }
 
     @Override protected FrameLayout createStage() {
@@ -238,7 +308,6 @@ public final class BallancedActivity extends ProjectActivity {
         addKey(controls.options, hold("Skip", down -> view.sendKey(20, down)));
         addKey(controls.options, hold("Pause", down -> view.sendKey(41, down)));
         stage.addView(controls);
-        if (levels > 0) Toast.makeText(this, "Detected " + levels + " levels", Toast.LENGTH_SHORT).show();
     }
 
     @Override protected void releaseControls() {

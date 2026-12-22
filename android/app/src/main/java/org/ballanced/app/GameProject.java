@@ -57,6 +57,19 @@ final class GameProject {
         }
     }
 
+    // Every import gets a new private directory, even when replacing the same ZIP.
+    String entryPath(File storage) {
+        return storage.getName() + "/" + storage.toPath().relativize(entry.toPath());
+    }
+
+    static File cachedEntry(File storage, String path) throws IOException {
+        if (path == null || !path.startsWith(storage.getName() + "/")) return null;
+        File file = new File(storage.getParentFile(), path);
+        if (!file.getName().equalsIgnoreCase("base.cmo") ||
+                !file.getCanonicalFile().toPath().startsWith(storage.getCanonicalFile().toPath())) return null;
+        return file.isFile() && file.length() > 0 ? file : null;
+    }
+
     GameProject(File storage) throws IOException {
         ArrayList<File> candidates = new ArrayList<>();
         ProjectStore.collect(storage, candidates, ".cmo");
