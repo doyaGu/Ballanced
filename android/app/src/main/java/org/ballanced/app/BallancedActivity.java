@@ -21,7 +21,7 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.ViewFlipper;
+import android.widget.ViewAnimator;
 
 import org.nemo2.android.ProjectActivity;
 import java.io.File;
@@ -41,15 +41,15 @@ public final class BallancedActivity extends ProjectActivity {
     @Override protected boolean openOnStart() { return true; }
     private static native void setPlayerSettings(int language, boolean playOpening, boolean unlockFramerate);
 
-    private int gameLanguage() {
-        int language = getPreferences(MODE_PRIVATE).getInt("language", 1);
+    private int gameLanguage(SharedPreferences preferences) {
+        int language = preferences.getInt("language", 1);
         return language >= 0 && language < LANGUAGES.length ? language : 1;
     }
 
     @Override protected String projectLibrary() {
         System.loadLibrary("ballanced");
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        setPlayerSettings(gameLanguage(), preferences.getBoolean("playOpening", true),
+        setPlayerSettings(gameLanguage(preferences), preferences.getBoolean("playOpening", true),
                 preferences.getBoolean("unlockFramerate", true));
         return "ballanced";
     }
@@ -72,6 +72,9 @@ public final class BallancedActivity extends ProjectActivity {
         return new File(getFilesDir(), "saves/main");
     }
 
+    private static final ColorStateList OPTION_COLORS = new ColorStateList(
+            new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0xffffc66d, 0xff9daebd});
+
     private Switch option(String key, String label) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         Switch box = new Switch(this);
@@ -79,8 +82,7 @@ public final class BallancedActivity extends ProjectActivity {
         box.setTextSize(16);
         box.setTextColor(Color.WHITE);
         box.setMinHeight(dp(48));
-        box.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{0xffffc66d, 0xff9daebd}));
+        box.setThumbTintList(OPTION_COLORS);
         box.setChecked(preferences.getBoolean(key, true));
         box.setOnCheckedChangeListener((button, checked) ->
                 preferences.edit().putBoolean(key, checked).apply());
@@ -101,7 +103,7 @@ public final class BallancedActivity extends ProjectActivity {
         return button;
     }
 
-    private LinearLayout settingsPanel(String title) {
+    private LinearLayout homePanel() {
         LinearLayout panel = new LinearLayout(this) {
             @Override protected void onMeasure(int width, int height) {
                 int space = MeasureSpec.getSize(width);
@@ -113,7 +115,7 @@ public final class BallancedActivity extends ProjectActivity {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_VERTICAL);
-        panel.addView(heading(title));
+        panel.addView(heading(title()));
         return panel;
     }
 
@@ -161,8 +163,7 @@ public final class BallancedActivity extends ProjectActivity {
         button.setText(name);
         button.setTextColor(Color.WHITE);
         button.setMinHeight(dp(48));
-        button.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{0xffffc66d, 0xff9daebd}));
+        button.setButtonTintList(OPTION_COLORS);
         button.setOnClickListener(v -> save.run());
         group.addView(button, new RadioGroup.LayoutParams(0, -2, 1));
         if (selected) group.check(button.getId());
@@ -199,34 +200,11 @@ public final class BallancedActivity extends ProjectActivity {
         background.setStroke(dp(1), 0x508cafc6);
         card.setBackground(background);
         columns.addView(card, new LinearLayout.LayoutParams(0, -2, 3));
-        ViewFlipper pages = new ViewFlipper(this);
-        pages.setMeasureAllChildren(true);
+        ViewAnimator pages = new ViewAnimator(this);
         card.addView(pages);
         card.addView(action("Done", true, dialog::dismiss));
 
-        LinearLayout game = category(tabs, pages, "Game");
-        TextView language = new TextView(this);
-        language.setTextSize(16);
-        language.setTextColor(Color.WHITE);
-        language.setText("Language");
-        Button value = new Button(this);
-        value.setText(LANGUAGES[gameLanguage()] + "  ▾");
-        value.setAllCaps(false);
-        value.setTextColor(0xffffc66d);
-        value.setBackgroundColor(Color.TRANSPARENT);
-        value.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Language")
-                .setSingleChoiceItems(LANGUAGES, gameLanguage(), (picker, index) -> {
-                    getPreferences(MODE_PRIVATE).edit().putInt("language", index).apply();
-                    value.setText(LANGUAGES[index] + "  ▾");
-                    picker.dismiss();
-                }).show());
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(language, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(value);
-        game.addView(row);
-        game.addView(option("playOpening", "Play opening"));
+        addGameOptions(category(tabs, pages, "Game"));
         LinearLayout graphics = category(tabs, pages, "Graphics");
         graphics.addView(option("widescreen", "Widescreen"));
         graphics.addView(option("unlockFramerate", "Unlock framerate"));
@@ -238,7 +216,7 @@ public final class BallancedActivity extends ProjectActivity {
         dialog.show();
     }
 
-    private LinearLayout category(RadioGroup tabs, ViewFlipper pages, String name) {
+    private LinearLayout category(RadioGroup tabs, ViewAnimator pages, String name) {
         RadioButton tab = new RadioButton(this);
         tab.setButtonDrawable(null);
         tab.setText(name);
@@ -261,6 +239,32 @@ public final class BallancedActivity extends ProjectActivity {
         return panel;
     }
 
+    private void addGameOptions(LinearLayout game) {
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        TextView language = new TextView(this);
+        language.setTextSize(16);
+        language.setTextColor(Color.WHITE);
+        language.setText("Language");
+        TextView value = new TextView(this);
+        value.setText(LANGUAGES[gameLanguage(preferences)] + "  ▾");
+        value.setTextSize(16);
+        value.setTextColor(0xffffc66d);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(48));
+        row.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Language")
+                .setSingleChoiceItems(LANGUAGES, gameLanguage(preferences), (picker, index) -> {
+                    preferences.edit().putInt("language", index).apply();
+                    value.setText(LANGUAGES[index] + "  ▾");
+                    picker.dismiss();
+                }).show());
+        row.addView(language, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(value);
+        game.addView(row);
+        game.addView(option("playOpening", "Play opening"));
+    }
+
     private void addInputOptions(LinearLayout panel) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         int current = savedLayout(preferences);
@@ -281,7 +285,7 @@ public final class BallancedActivity extends ProjectActivity {
     }
 
     @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
-        LinearLayout panel = settingsPanel(title());
+        LinearLayout panel = homePanel();
         if (message != null || open == null) {
             TextView note = new TextView(this);
             note.setText(message != null ? message : "Import your game files once. They stay on this device.");
