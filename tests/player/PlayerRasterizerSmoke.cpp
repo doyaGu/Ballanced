@@ -108,6 +108,21 @@ bool EnterZone(CGamePlayer &player, SDL_Window *window)
     return released || SDL_SetError("Could not pick the Twilight Zone entrance");
 }
 
+bool CheckProjection(CKRenderContext *render)
+{
+    auto *camera = render->GetAttachedCamera();
+    if (!camera || camera->GetProjectionType() != CK_PERSPECTIVEPROJECTION)
+        return SDL_SetError("Expected a perspective camera");
+    int width, height;
+    camera->GetAspectRatio(width, height);
+    const VxMatrix &matrix = render->GetProjectionTransformationMatrix();
+    const float vertical = float(width) / height / std::tan(camera->GetFov() * .5f);
+    const float horizontal = vertical * render->GetHeight() / render->GetWidth();
+    if (std::fabs(matrix[0][0] - horizontal) > .0001f || std::fabs(matrix[1][1] - vertical) > .0001f)
+        return SDL_SetError("Unexpected widescreen projection for %s", camera->GetName());
+    return true;
+}
+
 bool CheckLifeHud(CGamePlayer &player)
 {
     auto *ctx = player.GetCKContext();
@@ -117,6 +132,21 @@ bool CheckLifeHud(CGamePlayer &player)
     Vx2DVector start;
     if (!energy || !end || end->GetPosition(start, TRUE) != CK_OK)
         return SDL_SetError("Missing life HUD or energy script");
+
+    if (player.GetConfig().widescreen) {
+        auto *render = player.GetRenderContext();
+        if (!CheckProjection(render)) return false;
+        auto *points = static_cast<CK2dEntity *>(ctx->GetObjectByNameAndClass("Interface_Points_bg", CKCID_2DENTITY));
+        if (!points) return SDL_SetError("Missing points HUD");
+        VxRect score, lives, reference;
+        points->GetRect(score);
+        points->GetHomogeneousRect(reference);
+        end->GetRect(lives);
+        const float width = render->Get2dRect().GetWidth();
+        if (std::fabs(score.left - reference.left * width) > 1 ||
+            std::fabs(lives.left - (render->GetWidth() - (1 - start.x) * width)) > 1)
+            return SDL_SetError("HUD does not follow the screen edges");
+    }
 
     auto *messages = ctx->GetMessageManager();
     auto check = [&](const char *message, float expected) {
@@ -189,7 +219,7 @@ bool CheckWidescreen(CGamePlayer &player, SDL_Window *window)
         render->ScreenToClient(&point);
         if (render->Pick2D(point) != start)
             return SDL_SetError("Start button missed at %.1f, %.1f after resize to %dx%d", point.x, point.y, x, y);
-        return true;
+        return CheckProjection(render);
     };
     return resize(960, 540) && resize(800, 600) && resize(960, 540) && resize(width, height);
 }
@@ -222,13 +252,26 @@ bool CheckGame(CGamePlayer &player)
         SDL_free(windows);
     }
     if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
-    if (player.GetConfig().widescreen && !CheckWidescreen(player, window)) return false;
+    if (player.GetConfig().widescreen) {
+        if (!CheckWidescreen(player, window)) return false;
+    } else if (render->GetCurrentRenderOptions() & (CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA)) {
+        return SDL_SetError("Widescreen options active in classic mode");
+    }
     if (!ConfirmMenuItem(player, window, "M_Main_But_1", 5) || !Advance(player, 1750)) return false;
     char button[32];
     std::snprintf(button, sizeof(button), "M_Start_But_%02d", requested);
     if (!ConfirmMenuItem(player, window, button, 14)) return false;
     if (zone && (!Advance(player, 4200) || !EnterZone(player, window))) return false;
     if (!WaitFor(player, "game camera", 45000, [&] { return camera("InGameCam"); })) return false;
+    if (player.GetConfig().widescreen) {
+        auto *bar = static_cast<CK2dEntity *>(ctx->GetObjectByNameAndClass("Ladebalken", CKCID_2DENTITY));
+        if (!bar) return SDL_SetError("Missing loading bar");
+        VxRect rect;
+        bar->GetRect(rect);
+        if (std::fabs(rect.left) > 1 || std::fabs(rect.right - render->GetWidth()) > 1 ||
+            std::fabs(rect.bottom - render->GetHeight()) > 1 || std::fabs(rect.GetHeight() - .03f * render->GetHeight()) > 1)
+            return SDL_SetError("Loading bar does not span the bottom of the window");
+    }
 
     auto *level = static_cast<CKDataArray *>(ctx->GetObjectByNameAndClass("CurrentLevel", CKCID_DATAARRAY));
     int id = 0;
