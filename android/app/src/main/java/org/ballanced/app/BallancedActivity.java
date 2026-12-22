@@ -1,6 +1,7 @@
 package org.ballanced.app;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -15,6 +16,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -32,7 +35,7 @@ public final class BallancedActivity extends ProjectActivity {
     private TouchLayout controls;
     private int layout;
 
-    @Override protected String title() { return "Ballanced"; }
+    @Override protected String title() { return getTitle().toString(); }
     @Override protected boolean openOnStart() { return true; }
     private static native void setPlayOpening(boolean play);
 
@@ -89,12 +92,7 @@ public final class BallancedActivity extends ProjectActivity {
         return button;
     }
 
-    @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
-        FrameLayout page = new FrameLayout(this);
-        page.addView(new Horizon(this));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        page.addView(scroll);
+    private LinearLayout settingsPanel(String title) {
         LinearLayout panel = new LinearLayout(this) {
             @Override protected void onMeasure(int width, int height) {
                 int space = MeasureSpec.getSize(width);
@@ -106,15 +104,78 @@ public final class BallancedActivity extends ProjectActivity {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_VERTICAL);
-        scroll.addView(panel, -1, -2);
-
         TextView heading = new TextView(this);
-        heading.setText(title());
+        heading.setText(title);
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(46);
         heading.setLetterSpacing(-.04f);
         heading.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         panel.addView(heading);
+        return panel;
+    }
+
+    private View settingsPage(LinearLayout panel) {
+        FrameLayout page = new FrameLayout(this);
+        page.addView(new Horizon(this));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(panel, -1, -2);
+        page.addView(scroll);
+        return page;
+    }
+
+    private int savedLayout(SharedPreferences preferences) {
+        if (!preferences.contains("layout") && preferences.contains("buttons"))
+            return preferences.getBoolean("buttons", false) ? DPAD : STICK;
+        return preferences.getInt("layout", KEYS);
+    }
+
+    private RadioGroup choices(LinearLayout panel, String title) {
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextSize(15);
+        label.setTextColor(0xffc1d6e3);
+        label.setPadding(0, dp(12), 0, 0);
+        panel.addView(label);
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        panel.addView(group, -1, -2);
+        return group;
+    }
+
+    private void choice(RadioGroup group, String name, boolean selected, Runnable save) {
+        RadioButton button = new RadioButton(this);
+        button.setText(name);
+        button.setTextColor(Color.WHITE);
+        button.setMinHeight(dp(48));
+        button.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{0xffffc66d, 0xff9daebd}));
+        button.setOnClickListener(v -> save.run());
+        group.addView(button, new RadioGroup.LayoutParams(0, -2, 1));
+        if (selected) group.check(button.getId());
+    }
+
+    private void showInput() {
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+        LinearLayout panel = settingsPanel("Input");
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        int current = savedLayout(preferences);
+        RadioGroup movement = choices(panel, "Movement");
+        choice(movement, "Keys", current == KEYS, () -> preferences.edit().putInt("layout", KEYS).apply());
+        choice(movement, "D-pad", current == DPAD, () -> preferences.edit().putInt("layout", DPAD).apply());
+        choice(movement, "Stick", current == STICK, () -> preferences.edit().putInt("layout", STICK).apply());
+        boolean left = preferences.getBoolean("pauseLeft", false);
+        RadioGroup pause = choices(panel, "Pause button");
+        choice(pause, "Left", left, () -> preferences.edit().putBoolean("pauseLeft", true).apply());
+        choice(pause, "Right", !left, () -> preferences.edit().putBoolean("pauseLeft", false).apply());
+        pause.setPadding(0, 0, 0, dp(16));
+        panel.addView(action("Done", true, dialog::dismiss));
+        dialog.setContentView(settingsPage(panel));
+        dialog.show();
+    }
+
+    @Override protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
+        LinearLayout panel = settingsPanel(title());
         TextView note = new TextView(this);
         note.setText(message != null ? message : open == null
                 ? "Import your game files once. They stay on this device."
@@ -140,7 +201,8 @@ public final class BallancedActivity extends ProjectActivity {
         panel.addView(actions);
         panel.addView(option("widescreen", "Widescreen"));
         panel.addView(option("playOpening", "Play opening"));
-        return page;
+        panel.addView(action("Input", false, this::showInput));
+        return settingsPage(panel);
     }
 
     @Override protected FrameLayout createStage() {
@@ -292,13 +354,13 @@ public final class BallancedActivity extends ProjectActivity {
 
     @Override protected void controls(File file) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        layout = preferences.getInt("layout", KEYS);
-        if (!preferences.contains("layout") && preferences.contains("buttons"))
-            layout = preferences.getBoolean("buttons", false) ? DPAD : STICK;
+        layout = savedLayout(preferences);
         keys = new Directions();
         view.setKeySource(Directions.SCANS, keys::poll);
         pad = new ControlPad(this, keys);
-        controls = new TouchLayout(this, pad, hold("Hold for top view", down -> view.sendKey(44, down)));
+        controls = new TouchLayout(this, pad, hold("Hold for top view", down -> view.sendKey(44, down)),
+                hold("Pause", down -> view.sendKey(41, down)), hold("OK", down -> view.sendKey(40, down)),
+                hold("Skip", down -> view.sendKey(20, down)), preferences.getBoolean("pauseLeft", false));
         bindArrows(controls.vertical);
         bindArrows(controls.horizontal);
         addKey(controls.turns, hold("Turn L", down -> { if (down) keys.turn(Directions.LEFT); }));
@@ -314,9 +376,6 @@ public final class BallancedActivity extends ProjectActivity {
         Button text = control("Name");
         text.setOnClickListener(v -> enterName());
         addKey(controls.tools, text);
-        addKey(controls.options, hold("OK", down -> view.sendKey(40, down)));
-        addKey(controls.options, hold("Skip", down -> view.sendKey(20, down)));
-        addKey(controls.options, hold("Pause", down -> view.sendKey(41, down)));
         stage.addView(controls);
     }
 

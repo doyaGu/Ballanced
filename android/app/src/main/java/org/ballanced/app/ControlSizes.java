@@ -5,6 +5,21 @@ final class ControlSizes {
     int edge, bottom, toolWidth, toolHeight, turnWidth, turnHeight;
     int keyWidth, keyHeight, padding, verticalPadding, turnGap, padSize;
 
+    // Measure from the outside of the full touch area, including its invisible padding.
+    int actionInset(boolean left, boolean split) {
+        int occupied = left ? padSize : 2 * turnWidth;
+        if (split) occupied = left ? keyWidth + 4 * padding : Math.max(occupied, 2 * (keyWidth + padding));
+        return occupied + 4 * edge;
+    }
+
+    boolean actionsFit(int width, boolean split) {
+        int inset = Math.max(actionInset(true, split), actionInset(false, split));
+        return inset + pauseWidth() <= width * 3 / 8;
+    }
+
+    int pauseWidth() { return toolWidth * 5 / 4; }
+    int pauseHeight() { return toolHeight * 5 / 4; }
+
     private static int clamp(int value, float density, int min, int max) {
         return Math.max(Math.round(min * density), Math.min(Math.round(max * density), value));
     }

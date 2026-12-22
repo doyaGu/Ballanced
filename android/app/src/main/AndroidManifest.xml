@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true" />
-    <application android:label="Ballanced" android:allowBackup="false"
+    <application android:label="Ballance" android:allowBackup="false"
                  android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="org.ballanced.app.BallancedActivity" android:exported="true" android:screenOrientation="sensorLandscape"
                   android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">

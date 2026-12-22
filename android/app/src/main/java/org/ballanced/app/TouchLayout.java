@@ -12,11 +12,13 @@ import android.widget.LinearLayout;
 
 /** Apply insets to the controls independently of the game surface. */
 final class TouchLayout extends FrameLayout {
-    final LinearLayout tools, options, vertical, horizontal, turns;
-    private final View pad, topView;
+    final LinearLayout tools, vertical, horizontal, turns;
+    private final View pad, topView, pause, ok, skip;
+    private final boolean pauseLeft;
     private final ControlSizes sizes = new ControlSizes();
 
-    TouchLayout(Context context, View pad, View topView) {
+    TouchLayout(Context context, View pad, View topView, View pause, View ok, View skip,
+                boolean pauseLeft) {
         super(context);
         this.pad = pad;
         this.topView = topView;
@@ -24,7 +26,13 @@ final class TouchLayout extends FrameLayout {
         addView(pad);
         addView(topView);
         tools = row();
-        options = row();
+        this.pause = pause;
+        this.ok = ok;
+        this.skip = skip;
+        this.pauseLeft = pauseLeft;
+        addView(pause);
+        addView(ok);
+        addView(skip);
         turns = row();
         horizontal = row();
         vertical = row();
@@ -53,11 +61,16 @@ final class TouchLayout extends FrameLayout {
     }
 
     private void place(View child, int gravity, int width, int height, int margin) {
+        place(child, gravity, width, height, margin, sizes.edge);
+    }
+
+    private void place(View child, int gravity, int width, int height, int margin, int inset) {
         LayoutParams params = (LayoutParams) child.getLayoutParams();
         params.gravity = gravity;
         params.width = width;
         params.height = height;
-        params.leftMargin = params.rightMargin = sizes.edge;
+        params.leftMargin = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT ? inset : 0;
+        params.rightMargin = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT ? inset : 0;
         if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP) params.topMargin = margin;
         else params.bottomMargin = margin;
     }
@@ -68,8 +81,6 @@ final class TouchLayout extends FrameLayout {
         boolean split = horizontal.getVisibility() == VISIBLE;
         ControlSizes s = sizes;
         s.measure(Math.max(0, width), Math.max(0, height), getResources().getDisplayMetrics().density, split);
-        place(tools, Gravity.TOP | Gravity.LEFT, 2 * s.toolWidth, s.toolHeight, s.edge);
-        place(options, Gravity.TOP | Gravity.RIGHT, 3 * s.toolWidth, s.toolHeight, s.edge);
         int left = Gravity.BOTTOM | Gravity.LEFT, right = Gravity.BOTTOM | Gravity.RIGHT;
         int camera = s.bottom;
         if (split) {
@@ -84,6 +95,28 @@ final class TouchLayout extends FrameLayout {
         }
         place(turns, right, 2 * s.turnWidth, s.turnHeight, camera);
         place(topView, right, 2 * s.turnWidth, s.turnHeight, camera + s.turnHeight);
+        int primary = pauseLeft ? left : right, secondary = pauseLeft ? right : left;
+        if (s.actionsFit(width, split)) {
+            place(tools, Gravity.TOP | Gravity.LEFT, 2 * s.toolWidth, s.toolHeight, s.edge);
+            int low = s.bottom + (split ? s.verticalPadding : 0);
+            int center = split ? s.keyHeight : s.padSize / 2;
+            int pauseCenter = split && !pauseLeft ? s.keyHeight / 2 : center;
+            place(pause, primary, s.pauseWidth(), s.pauseHeight(),
+                    low + Math.max(0, pauseCenter - s.pauseHeight() / 2), s.actionInset(pauseLeft, split));
+            int inset = s.actionInset(!pauseLeft, split);
+            int base = low + (split && pauseLeft ? 0 : Math.max(0, center - s.toolHeight));
+            place(ok, secondary, s.toolWidth, s.toolHeight, base, inset);
+            place(skip, secondary, s.toolWidth, s.toolHeight, base + s.toolHeight, inset);
+        } else {
+            // Narrow windows have room for just one toolbar above the controls.
+            int side = Gravity.TOP | (pauseLeft ? Gravity.RIGHT : Gravity.LEFT);
+            place(tools, side, 2 * s.toolWidth, s.toolHeight, s.edge);
+            place(skip, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 2 * s.toolWidth);
+            place(ok, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 3 * s.toolWidth);
+            int above = pauseLeft ? s.bottom + (split ? 2 * (s.keyHeight + s.verticalPadding) : s.padSize)
+                    : camera + 2 * s.turnHeight;
+            place(pause, primary, s.toolWidth, s.toolHeight, above + s.edge);
+        }
         super.onMeasure(widthSpec, heightSpec);
     }
 }

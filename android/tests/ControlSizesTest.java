@@ -21,10 +21,28 @@ public final class ControlSizesTest {
         }
         if (left + right >= width || Math.max(leftHeight, rightHeight) >= height)
             throw new AssertionError("overlap " + w + "x" + h);
+        if (s.actionsFit(w, split)) {
+            if (s.actionInset(true, split) <= left + s.edge || s.actionInset(false, split) <= right + s.edge)
+                throw new AssertionError("action inside a movement or camera target");
+            for (boolean side : new boolean[]{true, false}) {
+                if (s.actionInset(side, split) + s.pauseWidth() > w * 3 / 8)
+                    throw new AssertionError("action covers the center");
+            }
+            if (s.pauseWidth() <= s.toolWidth || s.pauseHeight() <= s.toolHeight)
+                throw new AssertionError("small pause target");
+        } else if (Math.max(leftHeight, rightHeight) + s.edge > height) {
+            throw new AssertionError("no room for pause above controls");
+        }
     }
 
     public static void main(String[] args) {
         ControlSizes s = new ControlSizes();
+        for (boolean split : new boolean[]{true, false}) {
+            s.measure(2132, 930, 2.625f, split);
+            if (!s.actionsFit(2132, split)) throw new AssertionError("phone thumb reach");
+            s.measure(320, 240, 1, split);
+            if (s.actionsFit(320, split)) throw new AssertionError("narrow window");
+        }
         for (float density : new float[]{1, 1.5f, 2.625f, 3.5f}) {
             for (int w : new int[]{280, 360, 540, 720, 900, 1280}) {
                 for (int h : new int[]{200, 240, 320, 360, 460, 800}) {
