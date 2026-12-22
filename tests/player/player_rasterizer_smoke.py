@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="new directory for logs and screenshots")
     parser.add_argument("--fullscreen", action="store_true", help="also enter and leave fullscreen")
     parser.add_argument("--widescreen", action="store_true", help="check widescreen menus across window sizes")
+    parser.add_argument("--opening", action="store_true", help="play and check the opening animation")
     parser.add_argument("--frame-timing", choices=("system", "preferred"),
                         help="measure uncapped update intervals with default or Windows preferred CPU sets")
     levels = parser.add_mutually_exclusive_group()
@@ -86,6 +87,7 @@ def main():
         else:
             env.pop("BALLANCE_SMOKE_FRAME_TIMING", None)
         for key, enabled in (("BALLANCE_SMOKE_FULLSCREEN", args.fullscreen),
+                             ("BALLANCE_SMOKE_OPENING", args.opening),
                              ("BALLANCE_SMOKE_BACKGROUND_KEYS", args.background_keys)):
             if enabled:
                 env[key] = "1"

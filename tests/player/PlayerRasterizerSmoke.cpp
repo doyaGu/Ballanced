@@ -132,6 +132,30 @@ bool CheckLifeHud(CGamePlayer &player)
     return check("Life_Up", start.x - 0.0387f) && check("Sub Life", start.x);
 }
 
+bool CheckOpening(CGamePlayer &player)
+{
+    auto *render = player.GetRenderContext();
+    auto sprite = [&](const char *name) {
+        return static_cast<CK2dEntity *>(player.GetCKContext()->GetObjectByNameAndClass(name, CKCID_2DENTITY));
+    };
+    if (!WaitFor(player, "opening clouds", 30000, [&] {
+            auto *cloud = sprite("Wolke_1");
+            return cloud && cloud->IsVisible();
+        })) return false;
+
+    auto *left = sprite("Rand_links");
+    auto *right = sprite("Rand_rechts");
+    if (!left || !right) return SDL_SetError("Missing opening masks");
+    VxRect a, b;
+    left->GetRect(a);
+    right->GetRect(b);
+    const VxRect layout = render->Get2dRect();
+    if (a.right >= b.left || (player.GetConfig().widescreen &&
+        (a.left >= layout.left || b.right <= layout.right)))
+        return SDL_SetError("Opening masks do not cover the cloud animation");
+    return true;
+}
+
 bool CheckWidescreen(CGamePlayer &player, SDL_Window *window)
 {
     auto *render = player.GetRenderContext();
@@ -181,6 +205,7 @@ bool CheckGame(CGamePlayer &player)
     auto capture = [&](const char *path) {
         return render->DumpToFile(path, nullptr, VXBUFFER_BACKBUFFER) == CK_OK;
     };
+    if (!player.GetConfig().skipOpening && !CheckOpening(player)) return false;
     if (!WaitFor(player, "main menu", 30000, [&] { return camera("Cam_MenuLevel"); }) ||
         !Advance(player, 1000) || !capture("menu.bmp") || !MeasureFrameTiming(player, "menu")) return false;
 
@@ -283,7 +308,7 @@ int main(int argc, char **argv)
     CGameConfig runtime = config;
     if (!playeroptions::ApplyRuntimeOptions(runtime, parser)) return 2;
     runtime.fullscreen = false;
-    runtime.skipOpening = true;
+    runtime.skipOpening = SDL_getenv("BALLANCE_SMOKE_OPENING") == nullptr;
     CLogger::Get().Open(runtime.GetPath(eLogPath), true);
     CLogger::Get().SetLevel(CLogger::LEVEL_DEBUG);
 
