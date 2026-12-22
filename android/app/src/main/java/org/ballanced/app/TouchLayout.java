@@ -10,7 +10,7 @@ import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
-/** Apply insets to the controls only. The engine surface stays full screen. */
+/** Apply insets to the controls independently of the game surface. */
 final class TouchLayout extends FrameLayout {
     final LinearLayout tools, options, vertical, horizontal, turns;
     private final View pad, topView;

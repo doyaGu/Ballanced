@@ -1,9 +1,8 @@
 #include "NemoAndroid.h"
 #include "CKAll.h"
 #include "GameConfig.h"
+#include "Hotfix.h"
 #include "InterfaceManager.h"
-
-bool EditScript(CKLevel *level, const CGameConfig &config, const char *resolvedFile);
 
 static void SelectScreenMode(CKRenderContext *render, int bpp) {
     CKContext *context = render->GetCKContext();
@@ -25,9 +24,9 @@ static void SelectScreenMode(CKRenderContext *render, int bpp) {
 
 static bool Configure(CKLevel *level, const char *path) {
     CGameConfig config;
-    // Expand the horizontal view while keeping the composition's original UI proportions.
+    // The activity supplies an exact 4:3 surface in classic mode.
     if (auto *render = level->GetRenderContext(0)) {
-        render->ChangeCurrentRenderOptions(CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA, CK_RENDER_USECAMERARATIO);
+        config.widescreen = render->GetWidth() * 3 != render->GetHeight() * 4;
         SelectScreenMode(render, config.bpp);
     }
 

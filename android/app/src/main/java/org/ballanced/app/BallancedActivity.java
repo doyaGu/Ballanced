@@ -3,9 +3,12 @@ package org.ballanced.app;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -40,6 +43,37 @@ public final class BallancedActivity extends ProjectActivity {
 
     @Override protected File saves(File root, File file) {
         return new File(getFilesDir(), "saves/main");
+    }
+
+    @Override protected void homeOptions(LinearLayout panel) {
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        CheckBox wide = new CheckBox(this);
+        wide.setText("Widescreen");
+        wide.setTextColor(Color.WHITE);
+        wide.setChecked(preferences.getBoolean("widescreen", true));
+        wide.setOnCheckedChangeListener((button, checked) ->
+                preferences.edit().putBoolean("widescreen", checked).apply());
+        panel.addView(wide, LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
+    }
+
+    @Override protected FrameLayout createStage() {
+        if (getPreferences(MODE_PRIVATE).getBoolean("widescreen", true)) return super.createStage();
+
+        // Only the game surface is fitted. Touch controls keep the entire safe area.
+        FrameLayout classic = new FrameLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                if (view != null) {
+                    int unit = Math.min(MeasureSpec.getSize(widthSpec) / 4, MeasureSpec.getSize(heightSpec) / 3);
+                    LayoutParams params = (LayoutParams) view.getLayoutParams();
+                    params.width = unit * 4;
+                    params.height = unit * 3;
+                    params.gravity = Gravity.CENTER;
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        classic.setBackgroundColor(Color.BLACK);
+        return classic;
     }
 
     private Button hold(String text, Consumer<Boolean> change) {
