@@ -29,22 +29,31 @@ final class LayoutEditor extends Dialog {
         super(activity, android.R.style.Theme_Material_NoActionBar);
         this.panel = panel;
         touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
-        FrameLayout page = new FrameLayout(activity);
-        page.addView(new Horizon(activity));
-        page.addView(panel);
+        bar = new LinearLayout(activity);
+        FrameLayout preview = new FrameLayout(activity);
+        FrameLayout page = new FrameLayout(activity) {
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                fitPreview(preview);
+            }
+        };
+        page.setBackgroundColor(0xff0b192c);
+        page.addView(preview);
+        preview.addView(new Horizon(activity));
+        preview.addView(panel);
         View glass = new View(activity);
         glass.setOnTouchListener(this::drag);
-        page.addView(glass);
+        preview.addView(glass);
 
-        bar = new LinearLayout(activity);
         bar.setGravity(Gravity.CENTER);
         GradientDrawable background = new GradientDrawable();
         background.setColor(0xf00b192c);
         background.setCornerRadius(dp(16));
         bar.setBackground(background);
-        page.addView(bar, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        bar.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
-                bar.setTranslationY(t == 0 ? panel.getPaddingTop() : -panel.getPaddingBottom()));
+        FrameLayout overlay = new FrameLayout(activity);
+        page.addView(overlay);
+        overlay.addView(bar, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        overlay.setOnApplyWindowInsetsListener(TouchLayout::applySafeArea);
         Button reset = activity.control("Reset");
         Button smaller = activity.control("−");
         Button larger = activity.control("+");
@@ -52,6 +61,8 @@ final class LayoutEditor extends Dialog {
         size = new TextView(activity);
         size.setTextColor(0xffffc66d);
         size.setGravity(Gravity.CENTER);
+        size.setMaxLines(1);
+        size.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         size.setText("Drag a key");
         int unit = dp(48);
         bar.addView(reset, new LinearLayout.LayoutParams(unit * 3 / 2, unit, 1));
@@ -71,6 +82,26 @@ final class LayoutEditor extends Dialog {
         setContentView(page);
     }
 
+    // Keep game coordinates intact. If the toolbar covers a target, fit the whole
+    // preview and its input layer together against the opposite safe edge.
+    private void fitPreview(View preview) {
+        int top = panel.getPaddingTop(), bottom = panel.getHeight() - panel.getPaddingBottom();
+        float scale = 1;
+        for (int i = 0; i < panel.getChildCount(); ++i) {
+            View key = panel.getChildAt(i);
+            if (key.getVisibility() != View.VISIBLE) continue;
+            key.getHitRect(bounds);
+            if (bounds.intersects(bar.getLeft(), bar.getTop(), bar.getRight(), bar.getBottom())) {
+                scale = Math.max(0, 1f - (float) bar.getHeight() / Math.max(1, bottom - top));
+                break;
+            }
+        }
+        preview.setPivotX((panel.getPaddingLeft() + panel.getWidth() - panel.getPaddingRight()) / 2f);
+        preview.setPivotY(bar.getTop() == top ? bottom : top);
+        preview.setScaleX(scale);
+        preview.setScaleY(scale);
+    }
+
     private int dp(int value) {
         return Math.round(getContext().getResources().getDisplayMetrics().density * value);
     }
@@ -88,6 +119,7 @@ final class LayoutEditor extends Dialog {
             Toast.makeText(getContext(), "Leave space between controls", Toast.LENGTH_SHORT).show();
         } else {
             panel.save(selected);
+            panel.requestLayout();
         }
         select(selected);
     }
@@ -120,7 +152,8 @@ final class LayoutEditor extends Dialog {
                 }
                 // Let the user reach controls underneath the toolbar.
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) bar.getLayoutParams();
-                params.gravity = Gravity.CENTER_HORIZONTAL | (bar.getTop() == 0 ? Gravity.BOTTOM : Gravity.TOP);
+                params.gravity = Gravity.CENTER_HORIZONTAL |
+                        ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.TOP ? Gravity.BOTTOM : Gravity.TOP);
                 bar.setLayoutParams(params);
                 select(null);
                 return true;
