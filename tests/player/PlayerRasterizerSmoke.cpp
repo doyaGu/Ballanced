@@ -140,7 +140,9 @@ bool CheckWidescreen(CGamePlayer &player, SDL_Window *window)
         return SDL_SetError("Unexpected widescreen render options");
     auto *panel = static_cast<CK2dEntity *>(player.GetCKContext()->GetObjectByNameAndClass(
         "M_BlackScreen", CKCID_2DENTITY));
-    if (!panel) return SDL_SetError("Missing menu panel");
+    auto *start = static_cast<CK2dEntity *>(player.GetCKContext()->GetObjectByNameAndClass(
+        "M_Main_But_1", CKCID_2DENTITY));
+    if (!panel || !start) return SDL_SetError("Missing menu panel or Start button");
     int width, height;
     if (!SDL_GetWindowSize(window, &width, &height)) return false;
     auto resize = [&](int w, int h) {
@@ -155,6 +157,14 @@ bool CheckWidescreen(CGamePlayer &player, SDL_Window *window)
         float expected = 0.4f * XMin(float(x), float(y) * 16 / 9);
         if (std::fabs(rect.GetWidth() - expected) > 1 || std::fabs(rect.GetHCenter() - x * .5f) > 1)
             return SDL_SetError("Menu width %.2f at %dx%d, expected %.2f", rect.GetWidth(), x, y, expected);
+        // Compute the screen point independently of the engine's mouse conversion.
+        int left, top;
+        if (!SDL_GetWindowPosition(window, &left, &top) || !SDL_GetWindowSize(window, &w, &h)) return false;
+        start->GetRect(rect);
+        Vx2DVector point(left + rect.GetHCenter() * w / x, top + rect.GetVCenter() * h / y);
+        render->ScreenToClient(&point);
+        if (render->Pick2D(point) != start)
+            return SDL_SetError("Start button missed at %.1f, %.1f after resize to %dx%d", point.x, point.y, x, y);
         return true;
     };
     return resize(960, 540) && resize(800, 600) && resize(960, 540) && resize(width, height);
