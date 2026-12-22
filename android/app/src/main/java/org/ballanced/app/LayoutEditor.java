@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -20,11 +21,14 @@ final class LayoutEditor extends Dialog {
     private final GradientDrawable highlight = new GradientDrawable();
     private final Rect bounds = new Rect();
     private View selected;
-    private float offsetX, offsetY;
+    private final int touchSlop;
+    private float downX, downY, centerX, centerY;
+    private boolean dragging;
 
     LayoutEditor(BallancedActivity activity, TouchLayout panel) {
         super(activity, android.R.style.Theme_Material_NoActionBar);
         this.panel = panel;
+        touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
         FrameLayout page = new FrameLayout(activity);
         page.addView(new Horizon(activity));
         page.addView(panel);
@@ -91,6 +95,7 @@ final class LayoutEditor extends Dialog {
     private void resize(float delta) {
         if (selected == null) return;
         float scale = Math.max(.7f, Math.min(1.6f, selected.getScaleX() + delta));
+        if (scale == selected.getScaleX()) return;
         panel.position(selected, selected.getX() + selected.getWidth() / 2f,
                 selected.getY() + selected.getHeight() / 2f, scale);
         finishEdit();
@@ -100,14 +105,17 @@ final class LayoutEditor extends Dialog {
         float x = event.getX(), y = event.getY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                dragging = false;
                 for (int i = 0; i < panel.getChildCount(); ++i) {
                     View key = panel.getChildAt(i);
                     if (key.getVisibility() != View.VISIBLE) continue;
                     key.getHitRect(bounds);
                     if (!bounds.contains((int)x, (int)y)) continue;
                     select(key);
-                    offsetX = bounds.exactCenterX() - x;
-                    offsetY = bounds.exactCenterY() - y;
+                    downX = x;
+                    downY = y;
+                    centerX = key.getX() + key.getWidth() / 2f;
+                    centerY = key.getY() + key.getHeight() / 2f;
                     return true;
                 }
                 // Let the user reach controls underneath the toolbar.
@@ -117,13 +125,21 @@ final class LayoutEditor extends Dialog {
                 select(null);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (selected != null) panel.position(selected, x + offsetX, y + offsetY, selected.getScaleX());
+                if (selected == null) break;
+                float dx = x - downX, dy = y - downY;
+                if (!dragging && dx * dx + dy * dy <= touchSlop * touchSlop) break;
+                dragging = true;
+                panel.position(selected, centerX + dx, centerY + dy, selected.getScaleX());
                 break;
             case MotionEvent.ACTION_UP:
-                if (selected != null) finishEdit();
+                // Selecting a key must not pin its adaptive position.
+                if (dragging && selected != null) finishEdit();
                 break;
+            case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
-                panel.requestLayout();
+                if (dragging) panel.restoreProfile();
+                dragging = false;
+                select(null);
                 break;
         }
         return true;

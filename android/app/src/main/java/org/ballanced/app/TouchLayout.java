@@ -1,8 +1,8 @@
 package org.ballanced.app;
 
 import android.content.SharedPreferences;
-import android.graphics.Rect;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.DisplayCutout;
 import android.view.Gravity;
@@ -20,6 +20,7 @@ final class TouchLayout extends FrameLayout {
     private final boolean pauseLeft;
     private final ControlSizes sizes = new ControlSizes();
     private final SharedPreferences settings;
+    private final Rect bounds = new Rect(), other = new Rect();
     private String profile;
 
     TouchLayout(BallancedActivity activity, ControlPad pad, SharedPreferences settings) {
@@ -70,8 +71,6 @@ final class TouchLayout extends FrameLayout {
         key.setY(y - h / 2);
     }
 
-    private final Rect bounds = new Rect(), other = new Rect();
-
     boolean overlaps(View key) {
         key.getHitRect(bounds);
         for (int i = 0; i < getChildCount(); ++i) {
@@ -84,6 +83,7 @@ final class TouchLayout extends FrameLayout {
     }
 
     void save(View key) {
+        if (safeWidth() <= 0 || safeHeight() <= 0) return;
         String prefix = profile + key.getTag();
         settings.edit()
                 .putFloat(prefix + ".x", (key.getX() + key.getWidth() / 2f - getPaddingLeft()) / safeWidth())
@@ -192,9 +192,11 @@ final class TouchLayout extends FrameLayout {
         place(turnRight, right, s.turnWidth, s.turnHeight, camera);
         place(topView, right, 2 * s.turnWidth, s.turnHeight, camera + s.turnHeight);
         int primary = pauseLeft ? left : right, secondary = pauseLeft ? right : left;
-        if (s.actionsFit(width, split)) {
-            place(toggle, Gravity.TOP | Gravity.LEFT, s.toolWidth, s.toolHeight, s.edge);
-            place(name, Gravity.TOP | Gravity.LEFT, s.toolWidth, s.toolHeight, s.edge, s.edge + s.toolWidth);
+        boolean fit = s.actionsFit(width, split);
+        int side = Gravity.TOP | (!fit && pauseLeft ? Gravity.RIGHT : Gravity.LEFT);
+        place(toggle, side, s.toolWidth, s.toolHeight, s.edge);
+        place(name, side, s.toolWidth, s.toolHeight, s.edge, s.edge + s.toolWidth);
+        if (fit) {
             int low = s.bottom + (split ? s.verticalPadding : 0);
             int center = split ? s.keyHeight : s.padSize / 2;
             int pauseCenter = split && !pauseLeft ? s.keyHeight / 2 : center;
@@ -206,9 +208,6 @@ final class TouchLayout extends FrameLayout {
             place(skip, secondary, s.toolWidth, s.toolHeight, base + s.toolHeight, inset);
         } else {
             // Narrow windows have room for just one toolbar above the controls.
-            int side = Gravity.TOP | (pauseLeft ? Gravity.RIGHT : Gravity.LEFT);
-            place(toggle, side, s.toolWidth, s.toolHeight, s.edge);
-            place(name, side, s.toolWidth, s.toolHeight, s.edge, s.edge + s.toolWidth);
             place(skip, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 2 * s.toolWidth);
             place(ok, side, s.toolWidth, s.toolHeight, s.edge, s.edge + 3 * s.toolWidth);
             int above = pauseLeft ? s.bottom + (split ? 2 * (s.keyHeight + s.verticalPadding) : s.padSize)
