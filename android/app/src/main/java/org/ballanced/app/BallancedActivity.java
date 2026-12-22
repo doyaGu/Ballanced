@@ -21,6 +21,7 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.ViewFlipper;
 
 import org.nemo2.android.ProjectActivity;
 import java.io.File;
@@ -30,17 +31,26 @@ import java.util.function.Consumer;
 
 public final class BallancedActivity extends ProjectActivity {
     private static final int STICK = 0, KEYS = 1, DPAD = 2;
+    // Indices match the desktop Player's Language setting.
+    private static final String[] LANGUAGES = {"German", "English", "Spanish", "Italian", "French"};
     private Directions keys;
     private TouchLayout controls;
     private int layout;
 
     @Override protected String title() { return getTitle().toString(); }
     @Override protected boolean openOnStart() { return true; }
-    private static native void setPlayOpening(boolean play);
+    private static native void setPlayerSettings(int language, boolean playOpening, boolean unlockFramerate);
+
+    private int gameLanguage() {
+        int language = getPreferences(MODE_PRIVATE).getInt("language", 1);
+        return language >= 0 && language < LANGUAGES.length ? language : 1;
+    }
 
     @Override protected String projectLibrary() {
         System.loadLibrary("ballanced");
-        setPlayOpening(getPreferences(MODE_PRIVATE).getBoolean("playOpening", true));
+        SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+        setPlayerSettings(gameLanguage(), preferences.getBoolean("playOpening", true),
+                preferences.getBoolean("unlockFramerate", true));
         return "ballanced";
     }
     @Override protected File contentRoot(File root, File entry) { return entry.getParentFile(); }
@@ -103,14 +113,18 @@ public final class BallancedActivity extends ProjectActivity {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(heading(title));
+        return panel;
+    }
+
+    private TextView heading(String title) {
         TextView heading = new TextView(this);
         heading.setText(title);
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(46);
         heading.setLetterSpacing(-.04f);
         heading.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
-        panel.addView(heading);
-        return panel;
+        return heading;
     }
 
     private View settingsPage(LinearLayout panel) {
@@ -154,28 +168,100 @@ public final class BallancedActivity extends ProjectActivity {
         if (selected) group.check(button.getId());
     }
 
-    private void showSettingsPage(LinearLayout panel, Button next) {
+    private void showSettings() {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setPadding(0, dp(16), 0, 0);
-        actions.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(0, -2, 1);
-        end.setMarginStart(dp(12));
-        actions.addView(action("Done", true, dialog::dismiss), end);
-        panel.addView(actions);
-        dialog.setContentView(settingsPage(panel));
+        LinearLayout columns = new LinearLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int space = MeasureSpec.getSize(width);
+                int margin = Math.max(space / 16, (space - dp(780)) / 2);
+                setPadding(margin, dp(16), margin, dp(16));
+                super.onMeasure(width, height);
+            }
+        };
+        columns.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout sidebar = new LinearLayout(this);
+        sidebar.setOrientation(LinearLayout.VERTICAL);
+        sidebar.setPadding(0, 0, dp(20), 0);
+        columns.addView(sidebar, new LinearLayout.LayoutParams(0, -2, 2));
+        TextView title = heading("Settings");
+        title.setSingleLine();
+        title.setAutoSizeTextTypeUniformWithConfiguration(18, 42, 1, TypedValue.COMPLEX_UNIT_SP);
+        sidebar.addView(title, -1, dp(64));
+        RadioGroup tabs = new RadioGroup(this);
+        sidebar.addView(tabs);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(8), dp(20), dp(20));
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(20));
+        background.setColor(0xe60b192c);
+        background.setStroke(dp(1), 0x508cafc6);
+        card.setBackground(background);
+        columns.addView(card, new LinearLayout.LayoutParams(0, -2, 3));
+        ViewFlipper pages = new ViewFlipper(this);
+        pages.setMeasureAllChildren(true);
+        card.addView(pages);
+        card.addView(action("Done", true, dialog::dismiss));
+
+        LinearLayout game = category(tabs, pages, "Game");
+        TextView language = new TextView(this);
+        language.setTextSize(16);
+        language.setTextColor(Color.WHITE);
+        language.setText("Language");
+        Button value = new Button(this);
+        value.setText(LANGUAGES[gameLanguage()] + "  ▾");
+        value.setAllCaps(false);
+        value.setTextColor(0xffffc66d);
+        value.setBackgroundColor(Color.TRANSPARENT);
+        value.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Language")
+                .setSingleChoiceItems(LANGUAGES, gameLanguage(), (picker, index) -> {
+                    getPreferences(MODE_PRIVATE).edit().putInt("language", index).apply();
+                    value.setText(LANGUAGES[index] + "  ▾");
+                    picker.dismiss();
+                }).show());
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(language, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(value);
+        game.addView(row);
+        game.addView(option("playOpening", "Play opening"));
+        LinearLayout graphics = category(tabs, pages, "Graphics");
+        graphics.addView(option("widescreen", "Widescreen"));
+        graphics.addView(option("unlockFramerate", "Unlock framerate"));
+        addInputOptions(category(tabs, pages, "Input"));
+        tabs.setOnCheckedChangeListener((group, id) ->
+                pages.setDisplayedChild(group.indexOfChild(group.findViewById(id))));
+        tabs.check(tabs.getChildAt(0).getId());
+        dialog.setContentView(settingsPage(columns));
         dialog.show();
     }
 
-    private void showSettings() {
-        LinearLayout panel = settingsPanel("Settings");
-        panel.addView(option("widescreen", "Widescreen"));
-        panel.addView(option("playOpening", "Play opening"));
-        showSettingsPage(panel, action("Input", false, this::showInput));
+    private LinearLayout category(RadioGroup tabs, ViewFlipper pages, String name) {
+        RadioButton tab = new RadioButton(this);
+        tab.setButtonDrawable(null);
+        tab.setText(name);
+        tab.setTextSize(17);
+        tab.setGravity(Gravity.CENTER_VERTICAL);
+        tab.setPadding(dp(16), 0, dp(8), 0);
+        tab.setMinHeight(dp(50));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        tab.setTextColor(new ColorStateList(states, new int[]{0xff182434, Color.WHITE}));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(new ColorStateList(states, new int[]{0xffffc66d, Color.TRANSPARENT}));
+        tab.setBackground(shape);
+        tabs.addView(tab, -1, -2);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(0, dp(8), 0, dp(16));
+        pages.addView(panel, -1, -2);
+        return panel;
     }
 
-    private void showInput() {
-        LinearLayout panel = settingsPanel("Input");
+    private void addInputOptions(LinearLayout panel) {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         int current = savedLayout(preferences);
         RadioGroup movement = choices(panel, "Movement");
@@ -186,7 +272,8 @@ public final class BallancedActivity extends ProjectActivity {
         RadioGroup pause = choices(panel, "Pause button");
         choice(pause, "Left", left, () -> preferences.edit().putBoolean("pauseLeft", true).apply());
         choice(pause, "Right", !left, () -> preferences.edit().putBoolean("pauseLeft", false).apply());
-        showSettingsPage(panel, action("Edit layout", false, () -> {
+        pause.setPadding(0, 0, 0, dp(12));
+        panel.addView(action("Edit layout", false, () -> {
             TouchLayout preview = makeControls(new Directions(), preferences);
             showLayout(preview, savedLayout(preferences));
             new LayoutEditor(this, preview).show();

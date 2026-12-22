@@ -6,11 +6,18 @@
 #include <atomic>
 #include <jni.h>
 
-static std::atomic<bool> playOpening{true};
+struct PlayerSettings {
+    int language;
+    bool playOpening;
+    bool unlockFramerate;
+};
+
+static std::atomic<PlayerSettings> settings{PlayerSettings{1, true, true}};
 
 extern "C" JNIEXPORT void JNICALL
-Java_org_ballanced_app_BallancedActivity_setPlayOpening(JNIEnv *, jclass, jboolean play) {
-    playOpening = play == JNI_TRUE;
+Java_org_ballanced_app_BallancedActivity_setPlayerSettings(JNIEnv *, jclass, jint language,
+                                                          jboolean play, jboolean unlock) {
+    settings.store({language, play == JNI_TRUE, unlock == JNI_TRUE});
 }
 
 static void SelectScreenMode(CKRenderContext *render, int bpp) {
@@ -32,7 +39,9 @@ static void SelectScreenMode(CKRenderContext *render, int bpp) {
 }
 
 static bool Configure(CKLevel *level, const char *path) {
+    const PlayerSettings options = settings.load();
     CGameConfig config;
+    config.langId = options.language;
     // The activity supplies an exact 4:3 surface in classic mode.
     if (auto *render = level->GetRenderContext(0)) {
         config.widescreen = render->GetWidth() * 3 != render->GetHeight() * 4;
@@ -41,11 +50,11 @@ static bool Configure(CKLevel *level, const char *path) {
 
     // Older imports may omit the optional opening composition.
     XString intro("Intro.nmo");
-    config.skipOpening = !playOpening ||
+    config.skipOpening = !options.playOpening ||
         level->GetCKContext()->GetPathManager()->ResolveFileName(intro, DATA_PATH_IDX) != CK_OK;
     config.unlockWidescreen = true;
     config.unlockHighResolution = true;
-    config.unlockFramerate = true;
+    config.unlockFramerate = options.unlockFramerate;
     if (!EditScript(level, config, path))
         level->GetCKContext()->OutputToConsole((CKSTRING)"Optional script fixes were not applied", FALSE);
     return true;
