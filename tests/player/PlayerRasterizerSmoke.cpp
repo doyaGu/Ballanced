@@ -46,6 +46,22 @@ bool Press(CGamePlayer &player, SDL_Window *window, SDL_Scancode key, Uint64 dur
     return true;
 }
 
+// Mouse movement can change the highlighted row between the two Return presses.
+// Navigate at most one menu cycle and confirm only the requested button.
+bool ConfirmMenuItem(CGamePlayer &player, SDL_Window *window, const char *name, int rows)
+{
+    auto *button = static_cast<CK2dEntity *>(player.GetCKContext()->GetObjectByNameAndClass(
+        name, CKCID_2DENTITY));
+    if (!button || !button->IsVisible()) return SDL_SetError("Missing menu button %s", name);
+    for (int i = 0; i < rows; ++i) {
+        if (i && (!Press(player, window, SDL_SCANCODE_UP, 100) || !Advance(player, 400))) return false;
+        auto *material = button->GetMaterial();
+        if (material && material->GetName() && std::strcmp(material->GetName(), "M_Button_Over") == 0)
+            return Press(player, window, SDL_SCANCODE_RETURN, 150);
+    }
+    return SDL_SetError("Could not select %s", name);
+}
+
 // Twilight Zone uses a rotating 3D menu. Project its pick mesh each
 // frame and convert drawable pixels to SDL window coordinates.
 bool EnterZone(CGamePlayer &player, SDL_Window *window)
@@ -170,12 +186,8 @@ bool CheckGame(CGamePlayer &player)
     }
     if (!window) return SDL_SetError("Player must have keyboard focus for the input test");
     if (player.GetConfig().widescreen && !CheckWidescreen(player, window)) return false;
-    if (!Press(player, window, SDL_SCANCODE_RETURN, 150) || !Advance(player, 1750)) return false;
-    if (zone) {
-        for (int i = 0; i < 2; ++i)
-            if (!Press(player, window, SDL_SCANCODE_UP, 100) || !Advance(player, 400)) return false;
-    }
-    if (!Press(player, window, SDL_SCANCODE_RETURN, 150)) return false;
+    if (!ConfirmMenuItem(player, window, "M_Main_But_1", 5) || !Advance(player, 1750)) return false;
+    if (!ConfirmMenuItem(player, window, zone ? "M_Start_But_13" : "M_Start_But_01", 14)) return false;
     if (zone && (!Advance(player, 4200) || !EnterZone(player, window))) return false;
     if (!WaitFor(player, "game camera", 45000, [&] { return camera("InGameCam"); })) return false;
 
