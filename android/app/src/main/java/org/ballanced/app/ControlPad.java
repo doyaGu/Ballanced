@@ -16,6 +16,8 @@ final class ControlPad extends View {
     static final int SHADOW = 0xbb061122;
     private static final String[] ARROWS = {"↖", "↑", "↗", "←", "", "→", "↙", "↓", "↘"};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glyph = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float line;
     private final Directions keys;
     private int pointer = -1, movement;
     private boolean buttons;
@@ -24,6 +26,9 @@ final class ControlPad extends View {
     ControlPad(Context context, Directions keys) {
         super(context);
         this.keys = keys;
+        line = getResources().getDisplayMetrics().density;
+        glyph.setTextAlign(Paint.Align.CENTER);
+        glyph.setShadowLayer(2 * line, 0, line, SHADOW);
         setContentDescription("Move");
     }
 
@@ -76,38 +81,51 @@ final class ControlPad extends View {
     @Override protected void onDraw(Canvas canvas) {
         float r = getWidth() * .5f;
         canvas.translate(r, r);
-        paint.setStyle(Paint.Style.FILL);
+        paint.setStrokeWidth(line);
         if (buttons) {
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(r * .33f);
+            glyph.setTextSize(r * .33f);
             for (int i = 0; i < ARROWS.length; ++i) {
                 if (i == 4) continue;
                 float dx = (i % 3 - 1) * r * 2 / 3;
                 float dy = (i / 3 - 1) * r * 2 / 3;
-                paint.setColor(movement == Directions.buttons(dx / r, dy / r, 0) ? 0xe244b6a3 : 0x99112436);
-                canvas.drawRoundRect(dx - r * .31f, dy - r * .31f, dx + r * .31f, dy + r * .31f,
-                        r * .08f, r * .08f, paint);
-                paint.setColor(0xffecf8ff);
-                canvas.drawText(ARROWS[i], dx, dy + r * .11f, paint);
+                boolean held = movement == Directions.buttons(dx / r, dy / r, 0);
+                float half = .29f * r, corner = .16f * r;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(held ? ACTIVE : SURFACE);
+                canvas.drawRoundRect(dx - half, dy - half, dx + half, dy + half, corner, corner, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(held ? HIGHLIGHT : BORDER);
+                canvas.drawRoundRect(dx - half, dy - half, dx + half, dy + half, corner, corner, paint);
+                glyph.setColor(held ? INK : LABEL);
+                canvas.drawText(ARROWS[i], dx, dy + r * .11f, glyph);
             }
         } else {
-            paint.setColor(0x88112436);
-            canvas.drawCircle(0, 0, r, paint);
-            paint.setColor(0xb0d5f4ff);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(SURFACE);
+            canvas.drawCircle(0, 0, r - line, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(BORDER);
+            canvas.drawCircle(0, 0, r - line, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(LABEL);
             for (int direction : Directions.SECTORS) {
                 if (movement == direction) {
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(.04f * r);
-                    paint.setColor(0xff5ce2c7);
+                    paint.setColor(0xffffc66d);
                     float edge = .97f * r;
                     canvas.drawArc(-edge, -edge, edge, edge, -15, 30, false, paint);
                     paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(0xb0d5f4ff);
+                    paint.setColor(LABEL);
                 } else canvas.drawCircle(.84f * r, 0, r * .045f, paint);
                 canvas.rotate(45);
             }
             float factor = .63f * r / Math.max(.63f, (float)Math.hypot(x, y));
-            paint.setColor(movement == 0 ? 0xced7e9fa : 0xf55ce2c7);
+            paint.setColor(movement == 0 ? 0x80e1efff : ACTIVE);
+            canvas.drawCircle(x * factor, y * factor, .32f * r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(line);
+            paint.setColor(movement == 0 ? LABEL : HIGHLIGHT);
             canvas.drawCircle(x * factor, y * factor, .32f * r, paint);
         }
     }
