@@ -115,7 +115,7 @@ public final class BallancedActivity extends ProjectActivity {
         };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_VERTICAL);
-        panel.addView(heading(title()));
+        panel.addView(heading(title()), -1, dp(64));
         return panel;
     }
 
@@ -123,7 +123,8 @@ public final class BallancedActivity extends ProjectActivity {
         TextView heading = new TextView(this);
         heading.setText(title);
         heading.setTextColor(Color.WHITE);
-        heading.setTextSize(46);
+        heading.setMaxLines(1);
+        heading.setAutoSizeTextTypeUniformWithConfiguration(16, 46, 1, TypedValue.COMPLEX_UNIT_SP);
         heading.setLetterSpacing(-.04f);
         heading.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
         return heading;
@@ -133,6 +134,7 @@ public final class BallancedActivity extends ProjectActivity {
         FrameLayout page = new FrameLayout(this);
         page.addView(new Horizon(this));
         ScrollView scroll = new ScrollView(this);
+        scroll.setOnApplyWindowInsetsListener(TouchLayout::applySafeArea);
         scroll.setFillViewport(true);
         scroll.addView(panel, -1, -2);
         page.addView(scroll);
@@ -152,7 +154,26 @@ public final class BallancedActivity extends ProjectActivity {
         label.setTextColor(0xffc1d6e3);
         label.setPadding(0, dp(12), 0, 0);
         panel.addView(label);
-        RadioGroup group = new RadioGroup(this);
+        RadioGroup group = new RadioGroup(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int cell = MeasureSpec.getSize(width) / Math.max(1, getChildCount());
+                boolean stack = false;
+                for (int i = 0; i < getChildCount(); ++i) {
+                    RadioButton item = (RadioButton) getChildAt(i);
+                    if (item.getPaint().measureText(item.getText().toString()) +
+                            item.getCompoundPaddingLeft() + item.getCompoundPaddingRight() > cell) stack = true;
+                }
+                if (getOrientation() != (stack ? VERTICAL : HORIZONTAL)) {
+                    setOrientation(stack ? VERTICAL : HORIZONTAL);
+                    for (int i = 0; i < getChildCount(); ++i) {
+                        LayoutParams params = (LayoutParams) getChildAt(i).getLayoutParams();
+                        params.width = stack ? -1 : 0;
+                        params.weight = stack ? 0 : 1;
+                    }
+                }
+                super.onMeasure(width, height);
+            }
+        };
         group.setOrientation(LinearLayout.HORIZONTAL);
         panel.addView(group, -1, -2);
         return group;
@@ -171,27 +192,47 @@ public final class BallancedActivity extends ProjectActivity {
 
     private void showSettings() {
         Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+        LinearLayout sidebar = new LinearLayout(this);
+        LinearLayout card = new LinearLayout(this);
+        TextView title = heading("Settings");
+        RadioGroup tabs = new RadioGroup(this);
+        ViewAnimator pages = new ViewAnimator(this);
+        GradientDrawable strip = new GradientDrawable();
+        strip.setCornerRadius(dp(14));
+        strip.setColor(0xe60b192c);
         LinearLayout columns = new LinearLayout(this) {
             @Override protected void onMeasure(int width, int height) {
                 int space = MeasureSpec.getSize(width);
-                int margin = Math.max(space / 16, (space - dp(780)) / 2);
-                setPadding(margin, dp(16), margin, dp(16));
+                boolean compact = space < dp(540);
+                if (getOrientation() != (compact ? VERTICAL : HORIZONTAL)) {
+                    setOrientation(compact ? VERTICAL : HORIZONTAL);
+                    title.setVisibility(compact ? GONE : VISIBLE);
+                    sidebar.setPadding(0, 0, compact ? 0 : dp(20), compact ? dp(8) : 0);
+                    sidebar.setLayoutParams(new LayoutParams(compact ? -1 : 0, -2, compact ? 0 : 2));
+                    card.setLayoutParams(new LayoutParams(compact ? -1 : 0, -2, compact ? 0 : 3));
+                    tabs.setOrientation(compact ? HORIZONTAL : VERTICAL);
+                    tabs.setBackground(compact ? strip : null);
+                    pages.setMeasureAllChildren(!compact);
+                    for (int i = 0; i < tabs.getChildCount(); ++i) {
+                        RadioButton tab = (RadioButton) tabs.getChildAt(i);
+                        tab.setGravity(compact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+                        tab.setPadding(compact ? dp(2) : dp(16), 0, compact ? dp(2) : dp(8), 0);
+                        tab.setLayoutParams(new RadioGroup.LayoutParams(compact ? 0 : -1, -2, compact ? 1 : 0));
+                    }
+                }
+                int margin = compact ? space / 32 : Math.max(space / 16, (space - dp(780)) / 2);
+                int gap = dp(compact ? 8 : 16);
+                setPadding(margin, gap, margin, gap);
                 super.onMeasure(width, height);
             }
         };
         columns.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout sidebar = new LinearLayout(this);
         sidebar.setOrientation(LinearLayout.VERTICAL);
         sidebar.setPadding(0, 0, dp(20), 0);
         columns.addView(sidebar, new LinearLayout.LayoutParams(0, -2, 2));
-        TextView title = heading("Settings");
-        title.setSingleLine();
-        title.setAutoSizeTextTypeUniformWithConfiguration(18, 42, 1, TypedValue.COMPLEX_UNIT_SP);
         sidebar.addView(title, -1, dp(64));
-        RadioGroup tabs = new RadioGroup(this);
         sidebar.addView(tabs);
 
-        LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(8), dp(20), dp(20));
         GradientDrawable background = new GradientDrawable();
@@ -200,7 +241,6 @@ public final class BallancedActivity extends ProjectActivity {
         background.setStroke(dp(1), 0x508cafc6);
         card.setBackground(background);
         columns.addView(card, new LinearLayout.LayoutParams(0, -2, 3));
-        ViewAnimator pages = new ViewAnimator(this);
         card.addView(pages);
         card.addView(action("Done", true, dialog::dismiss));
 
@@ -220,7 +260,8 @@ public final class BallancedActivity extends ProjectActivity {
         RadioButton tab = new RadioButton(this);
         tab.setButtonDrawable(null);
         tab.setText(name);
-        tab.setTextSize(17);
+        tab.setMaxLines(1);
+        tab.setAutoSizeTextTypeUniformWithConfiguration(12, 17, 1, TypedValue.COMPLEX_UNIT_SP);
         tab.setGravity(Gravity.CENTER_VERTICAL);
         tab.setPadding(dp(16), 0, dp(8), 0);
         tab.setMinHeight(dp(50));
