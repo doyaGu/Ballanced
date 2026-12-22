@@ -22,7 +22,6 @@ final class ControlPad extends View {
 
     void setButtons(boolean value) {
         buttons = value;
-        reset();
     }
 
     void reset() {

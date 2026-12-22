@@ -95,9 +95,14 @@ public final class BallancedActivity extends ProjectActivity {
         return key;
     }
 
-    private void bindArrows(LinearLayout pair, int first, int second) {
-        View a = pair.getChildAt(0), b = pair.getChildAt(1);
+    private void bindArrows(LinearLayout pair) {
         boolean across = pair.getOrientation() == LinearLayout.HORIZONTAL;
+        int first = across ? Directions.LEFT : Directions.UP;
+        int second = across ? Directions.RIGHT : Directions.DOWN;
+        Button a = arrow(across ? "←" : "↑");
+        Button b = arrow(across ? "→" : "↓");
+        addKey(pair, a);
+        addKey(pair, b);
         int slop = dp(4);
         pair.setOnTouchListener(new View.OnTouchListener() {
             int pointers;
@@ -140,10 +145,15 @@ public final class BallancedActivity extends ProjectActivity {
         });
     }
 
-    private void showLayout(Button toggle) {
-        pad.setButtons(layout == DPAD);
+    private void resetDirections() {
+        pad.reset();
         controls.vertical.setPressed(false);
         controls.horizontal.setPressed(false);
+    }
+
+    private void showLayout(Button toggle) {
+        pad.setButtons(layout == DPAD);
+        resetDirections();
         pad.setVisibility(layout == KEYS ? View.GONE : View.VISIBLE);
         controls.vertical.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
         controls.horizontal.setVisibility(layout == KEYS ? View.VISIBLE : View.GONE);
@@ -159,12 +169,8 @@ public final class BallancedActivity extends ProjectActivity {
         view.setKeySource(Directions.SCANS, keys::poll);
         pad = new ControlPad(this, keys);
         controls = new TouchLayout(this, pad, hold("Hold for top view", down -> view.sendKey(44, down)));
-        addKey(controls.vertical, arrow("↑"));
-        addKey(controls.vertical, arrow("↓"));
-        bindArrows(controls.vertical, Directions.UP, Directions.DOWN);
-        addKey(controls.horizontal, arrow("←"));
-        addKey(controls.horizontal, arrow("→"));
-        bindArrows(controls.horizontal, Directions.LEFT, Directions.RIGHT);
+        bindArrows(controls.vertical);
+        bindArrows(controls.horizontal);
         addKey(controls.turns, hold("Turn L", down -> { if (down) keys.turn(Directions.LEFT); }));
         addKey(controls.turns, hold("Turn R", down -> { if (down) keys.turn(Directions.RIGHT); }));
         Button toggle = control("");
@@ -187,9 +193,7 @@ public final class BallancedActivity extends ProjectActivity {
 
     @Override protected void releaseControls() {
         if (pad == null) return;
-        pad.reset();
-        controls.vertical.setPressed(false);
-        controls.horizontal.setPressed(false);
+        resetDirections();
         view.sendKey(44, false);
         view.sendKey(40, false);
         view.sendKey(20, false);
