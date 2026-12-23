@@ -90,23 +90,15 @@ jobs:
       (github.event_name != 'schedule' || needs.changes.outputs.build == 'true' ||
        contains(fromJSON(needs.changes.outputs.scripts), 'android'))))
     runs-on: ubuntu-24.04
-    env:
-      NEMO_ANDROID_NDK_VERSION: '28.2.13676358'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Checkout submodules
         shell: pwsh
         run: ./cmake/UpdateSubmodules.ps1
-      - name: Prepare Android tools
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NEMO_ANDROID_NDK_VERSION"
-          test -x "$ANDROID_HOME/ndk/$NEMO_ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
-          cmake --version
-          ninja --version
       - name: Validate AAR, native dependencies and debug APKs
         run: |
-          python3 Source/NeMo2/android/build.py --out "$RUNNER_TEMP/arm64" --sdk "$ANDROID_HOME" \
+          bash Source/NeMo2/android/ci-build.sh \
             --app android/app
           echo "Device and game data checks are not run on this host." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload org.ballanced.app APK

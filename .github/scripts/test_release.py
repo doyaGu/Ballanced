@@ -133,9 +133,22 @@ class ReleaseTest(unittest.TestCase):
     def test_game_that_allows_mod_libraries_is_accepted(self):
         self.verify_with_entitlements(f"<plist><dict><key>{signing.LIBRARY_VALIDATION}</key><true/></dict></plist>")
 
-    def test_every_platform_needs_both_variants(self):
+    def test_release_requires_the_versioned_android_apk(self):
         dist = self.packages()
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 23)
+        apk = dist / "Ballance-1.2.3-android-arm64.apk"
+        apk.unlink()
+        with self.assertRaisesRegex(RuntimeError, "android-arm64-apk"):
+            publishing.package_files(dist, "1.2.3")
+        desktop = publishing.package_files(dist, "1.2.3", include_android=False)
+        self.assertEqual(len(desktop), 23)
+        self.assertNotIn(".apk", publishing.release_notes(desktop, "owner/repo", "v1.2.3", False))
+        (dist / "org.ballanced.app-debug.apk").touch()
+        with self.assertRaisesRegex(RuntimeError, "Unexpected file"):
+            publishing.package_files(dist, "1.2.3")
+
+    def test_every_desktop_platform_needs_both_variants(self):
+        dist = self.packages()
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 24)
         (dist / "Ballance-1.2.3-linux-arm64-modular.tar.gz").unlink()
         with self.assertRaisesRegex(RuntimeError, "linux-arm64-modular"):
             publishing.package_files(dist, "1.2.3")
@@ -184,10 +197,10 @@ class ReleaseTest(unittest.TestCase):
         dist = self.packages()
         packages = publishing.package_files(dist, "1.2.3")
         checksums = publishing.write_checksums(packages, dist).read_text().splitlines()
-        self.assertEqual(len(checksums), 23)
+        self.assertEqual(len(checksums), 24)
         path = packages[("macos-arm64", "static")]
         self.assertIn(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}", checksums)
-        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 23)
+        self.assertEqual(len(publishing.package_files(dist, "1.2.3")), 24)
         notes = publishing.release_notes(packages, "owner/repo", "v1.2.3", macos_notarized=False)
         for package in packages.values():
             self.assertIn(f"https://github.com/owner/repo/releases/download/v1.2.3/{package.name}", notes)

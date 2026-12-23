@@ -16,7 +16,7 @@ on:
         description: Release packages to build
         type: choice
         default: all
-        options: [all, linux-appimage]
+        options: [all, linux-appimage, android-arm64]
 
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Check macOS signing secrets
-      if: inputs.target != 'linux-appimage'
+      if: github.ref_type == 'tag' || inputs.target == 'all'
       id: signing
       shell: bash
       env:
@@ -104,11 +104,22 @@ jobs:
           fi
         fi
 
+    - name: Check Android signing configuration
+      if: inputs.target != 'linux-appimage' && vars.ANDROID_CERT_SHA256 == ''
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if [[ "$TARGET" == android-arm64 ]]; then
+          echo "::error::Configure ANDROID_CERT_SHA256 and the Android signing secrets first"
+          exit 1
+        fi
+        echo "::warning::No Android release certificate configured. Building desktop packages only."
+
   package:
     name: ${{ matrix.platform.name }}-${{ matrix.linkage.name == 'static' && 'static' || 'modular' }}
     needs: prepare
     runs-on: ${{ matrix.platform.os }}
-    if: inputs.target != 'linux-appimage'
+    if: github.ref_type == 'tag' || inputs.target == 'all'
     timeout-minutes: 150
 
     strategy:
@@ -334,6 +345,7 @@ jobs:
         retention-days: 30
 
   linux-package:
+    if: inputs.target != 'android-arm64'
     name: ${{ matrix.platform.name }}-${{ matrix.linkage == 'static' && 'static' || 'modular' }}
     needs: prepare
     runs-on: ${{ matrix.platform.os }}
@@ -520,10 +532,44 @@ jobs:
         if-no-files-found: error
         retention-days: 30
 
+  android:
+    name: android-arm64
+    if: inputs.target != 'linux-appimage' && vars.ANDROID_CERT_SHA256 != ''
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: Checkout submodules
+      shell: pwsh
+      run: ./cmake/UpdateSubmodules.ps1
+    - name: Build release APK
+      run: bash Source/NeMo2/android/ci-build.sh --app android/app --release-version "$VERSION"
+    - name: Sign and verify APK
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+      run: python3 Source/NeMo2/android/sign_release.py org.ballanced.app "$VERSION" "dist/Ballance-$VERSION-android-arm64.apk"
+    - name: Upload package
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ballance-android-arm64
+        path: dist/Ballance-${{ env.VERSION }}-android-arm64.apk
+        if-no-files-found: error
+        retention-days: 30
+
   publish:
     name: Publish draft release
-    needs: [prepare, package, linux-appimage]
-    if: github.ref_type == 'tag'
+    needs: [prepare, package, linux-appimage, android]
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.package.result == 'success' &&
+      needs.linux-appimage.result == 'success' &&
+      (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -550,6 +596,7 @@ jobs:
         SETUP_NOTARIZED: ${{ needs.prepare.outputs.macos_setup_signing }}
       run: |
         args=()
+        if [ "${{ needs.android.result }}" = skipped ]; then args+=(--desktop-only); fi
         if [ "$NOTARIZED" = true ]; then args+=(--macos-notarized); fi
         if [ "$SETUP_NOTARIZED" = true ]; then args+=(--macos-setup-notarized); fi
         python3 .github/scripts/publish_release.py --directory dist --repo "$GITHUB_REPOSITORY" \

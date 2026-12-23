@@ -1,6 +1,6 @@
 """Publish the Ballance release packages of one tag as a draft GitHub release.
 
-Every platform must provide both variants and a setup program. Linux also
+Every desktop platform must provide both variants and a setup program. Linux also
 ships an AppImage built from the modular variant. The release gets SHA256SUMS.txt and
 notes with a table of which file to download; generated change notes follow.
 """
@@ -28,11 +28,13 @@ PLATFORMS = {
 VARIANTS = ("static", "modular")
 SETUP = "setup"
 APPIMAGE = "appimage"
+ANDROID = ("android-arm64", "apk")
 SETUP_EXTENSIONS = {"Windows": "exe", "macOS": "pkg", "Linux": "run"}
 ARCHIVE_LABELS = {"zip": "portable", "tar.gz": "portable", "dmg": "disk image"}
 
 
 def expected_packages():
+    yield ANDROID
     for platform in PLATFORMS:
         yield from ((platform, variant) for variant in (*VARIANTS, SETUP))
         if PLATFORMS[platform][0] == "Linux":
@@ -47,6 +49,8 @@ def extension(platform, variant):
 
 
 def package_name(version, platform, variant):
+    if (platform, variant) == ANDROID:
+        return f"Ballance-{version}-{platform}.apk"
     suffix = "" if variant == APPIMAGE else f"-{variant}"
     return f"Ballance-{version}-{platform}{suffix}.{extension(platform, variant)}"
 
@@ -69,9 +73,11 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def package_files(directory, version):
+def package_files(directory, version, include_android=True):
     """Return {(platform, variant): path}, requiring exactly the full matrix."""
     expected = {package_name(version, *key): key for key in expected_packages()}
+    if not include_android:
+        del expected[package_name(version, *ANDROID)]
     found = {}
     for path in sorted(p for p in directory.rglob("*") if p.is_file()):
         if path.name == CHECKSUMS:
@@ -82,7 +88,7 @@ def package_files(directory, version):
         if key in found:
             raise RuntimeError(f"Duplicate release package: {path.name}")
         found[key] = path
-    missing = [f"{platform}-{variant}" for platform, variant in expected_packages() if (platform, variant) not in found]
+    missing = [f"{platform}-{variant}" for platform, variant in expected.values() if (platform, variant) not in found]
     if missing:
         raise RuntimeError("Missing release packages: " + ", ".join(missing))
     return found
@@ -106,6 +112,8 @@ def release_notes(packages, repo, tag, macos_notarized, macos_setup_notarized=Fa
         if system == "Linux":
             modular += f"<br>{link(packages[(platform, APPIMAGE)])} (AppImage)"
         rows.append(f"| {system} {label} | {modular} | {link(packages[(platform, 'static')])} |")
+    if ANDROID in packages:
+        rows.append(f"| Android 10+ ARM64 (Vulkan) | {link(packages[ANDROID])} (APK) | — |")
     if macos_notarized and macos_setup_notarized:
         macos = "The macOS disk images and setups are signed and notarized by Apple."
     else:
@@ -167,8 +175,9 @@ def remote_tag(repo, tag):
     raise RuntimeError("Release tag does not resolve to a commit")
 
 
-def publish(directory, repo, tag, version, revision, macos_notarized, macos_setup_notarized=False):
-    packages = package_files(directory, version)
+def publish(directory, repo, tag, version, revision, macos_notarized, macos_setup_notarized=False,
+            include_android=True):
+    packages = package_files(directory, version, include_android)
     checksums = write_checksums(packages, directory)
     files = [*sorted(packages.values(), key=lambda p: p.name), checksums]
     if remote_tag(repo, tag) != revision:
@@ -202,11 +211,12 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--macos-notarized", action="store_true")
     parser.add_argument("--macos-setup-notarized", action="store_true")
+    parser.add_argument("--desktop-only", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         parser.error("--revision must be a full commit id")
     publish(args.directory, args.repo, args.tag, args.version, args.revision, args.macos_notarized,
-            args.macos_setup_notarized)
+            args.macos_setup_notarized, not args.desktop_only)
 
 
 if __name__ == "__main__":

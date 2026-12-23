@@ -2,6 +2,14 @@
 
 面向 Android 10 及以上、ARM64 和 Vulkan 1.1。应用层负责游戏入口、资源检查、桌面脚本兼容、触摸布局和存档位置。[NeMo2 Android](../Source/NeMo2/android/README.md) 提供通用运行时、SDK、示例和独立播放器。两者可分别开发和测试。
 
+## Android releases
+
+Release packages use `Ballance-<version>-android-arm64.apk` and the application ID
+`org.ballanced.app`. Configure [release signing](../Source/NeMo2/android/README.md#android-releases)
+in this repository. Use the same certificate for all Ballance updates. The APK is
+included in the draft release, download table and `SHA256SUMS.txt` when signing is configured.
+Build continues to provide debug APKs with development signatures.
+
 ## 安装和使用
 
 安装 `org.ballanced.app-debug.apk`，首次启动选择自己的游戏目录或 ZIP。APK、SDK 和自动化测试不附带游戏资源。目录可以有外层包装，但只能包含一个 base.cmo。请导入完整安装目录内的资源，保留其相对路径。
