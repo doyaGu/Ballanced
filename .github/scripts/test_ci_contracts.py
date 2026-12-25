@@ -64,7 +64,7 @@ class ApplicationContractsTest(unittest.TestCase):
           esac
         }
         ''' + 'BASE=$(' + command + ')\nprintf "%s" "$BASE"'
-        self.assertEqual(subprocess.check_output(['bash', '-c', script], text=True), f'{1:040d}')
+        self.assertEqual(subprocess.check_output(['bash', '-s'], input=script.encode()).decode(), f'{1:040d}')
 
 
 if __name__ == '__main__':
