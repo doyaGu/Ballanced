@@ -4,6 +4,11 @@ from app_ci import classify
 
 
 class ApplicationSelectionTest(unittest.TestCase):
+    def test_validate_workflow_runs_numerical_isolation(self):
+        result = classify(['.github/workflows/validate.yml'])
+        self.assertEqual(result['checks'], ['ApplicationNumericalIsolation'])
+        self.assertIn('ci', result['scripts'])
+
     def test_android_changes_do_not_select_desktop_builds(self):
         for path in ('android/app/CMakeLists.txt', 'Source/NeMo2/android/tests/check.py'):
             result = classify([path])

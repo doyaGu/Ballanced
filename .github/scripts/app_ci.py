@@ -54,6 +54,8 @@ def classify(paths):
                       '.github/scripts/test_release.py', '.github/workflows/release.yml'}:
             scripts.add('release')
         elif path.startswith('.github/'):
+            if path == '.github/workflows/validate.yml':
+                checks.add('ApplicationNumericalIsolation')
             scripts.add('ci')
         elif path in {'cmake/VerifyComponentRegistry.cmake', 'cmake/TestComponentRegistrySelection.cmake'}:
             checks.add('ComponentRegistrySelection')
