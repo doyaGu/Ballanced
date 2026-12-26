@@ -17,6 +17,7 @@ if (WIN32 AND TARGET gtest_main AND TARGET player_ci_tests)
     target_link_libraries(FrameTimingCpuSetsTest PRIVATE gtest_main)
     add_dependencies(player_ci_tests FrameTimingCpuSetsTest)
     add_test(NAME FrameTimingCpuSetsTest COMMAND FrameTimingCpuSetsTest)
+    set_tests_properties(FrameTimingCpuSetsTest PROPERTIES LABELS owner:player)
 endif ()
 
 # The D3D12 provider resolves DXC relative to the executable.

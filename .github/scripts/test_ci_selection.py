@@ -38,6 +38,13 @@ class ApplicationSelectionTest(unittest.TestCase):
         mixed = classify(['Source/NeMo2/Source/CK2/src/Version.rc.in', 'Source/Player/src/GamePlayer.cpp'])
         self.assertFalse(mixed['resources_only'])
 
+    def test_cpu_set_changes_select_player_tests(self):
+        for path in ('tests/player/CMakeLists.txt', 'tests/player/performance/PreferredCores.h',
+                     'tests/player/performance/PreferredCoresTest.cpp'):
+            result = classify([path])
+            self.assertEqual(result['modules'], ['player'])
+            self.assertEqual(result['scripts'], ['player_sessions'])
+
     def test_player_tools_do_not_build_or_test_engine(self):
         result = classify(['tests/player/player_session.py'])
         self.assertEqual(result['scripts'], ['player_sessions'])

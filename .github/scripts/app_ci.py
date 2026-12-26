@@ -45,6 +45,10 @@ def classify(paths):
         elif path.startswith('Source/NeMo2/'):
             if Path(path).name in {'engine_ci.py', 'change_detection.py', 'ctest_selection.py'}:
                 scripts.add('ci')
+        elif path in {'tests/player/CMakeLists.txt', 'tests/player/performance/PreferredCores.h',
+                      'tests/player/performance/PreferredCoresTest.cpp'}:
+            modules.add('player')
+            scripts.add('player_sessions')
         elif path.startswith('tests/player/') or path == '.github/scripts/test_player_sessions.py':
             scripts.add('player_sessions')
         elif path in {'.github/scripts/macos_release.py', '.github/scripts/publish_release.py',
