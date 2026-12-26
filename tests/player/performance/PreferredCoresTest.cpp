@@ -41,22 +41,49 @@ TEST(FrameTimingCpuSetsTest, RejectsPartialOrReservedTopologies) {
 }
 
 TEST(FrameTimingCpuSetsTest, RestoresThreadSelectionOnExit) {
-    auto query = reinterpret_cast<decltype(&GetThreadSelectedCpuSets)>(
-        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadSelectedCpuSets"));
-    if (!query) GTEST_SKIP();
-    ULONG ids[player_scheduling::PreferredCores::Capacity], count = 0;
-    HANDLE thread = GetCurrentThread();
-    ASSERT_TRUE(query(thread, ids, player_scheduling::PreferredCores::Capacity, &count));
-    if (count) GTEST_SKIP();
+    using player_scheduling::PreferredCores;
+    const HANDLE thread = GetCurrentThread();
+    const HANDLE process = GetCurrentProcess();
+    PreferredCores original;
+    ASSERT_TRUE(GetThreadSelectedCpuSets(thread, original.ids, original.Capacity, &original.count));
+
+    DWORD_PTR allowed = 0, system = 0;
+    GROUP_AFFINITY affinity = {};
+    ULONG defaults = 0;
+    ASSERT_TRUE(GetProcessAffinityMask(process, &allowed, &system));
+    ASSERT_TRUE(GetThreadGroupAffinity(thread, &affinity));
+    ASSERT_TRUE(GetProcessDefaultCpuSets(process, nullptr, 0, &defaults));
+
+    SYSTEM_CPU_SET_INFORMATION sets[PreferredCores::Capacity];
+    ULONG bytes = 0;
+    const BOOL fits = GetSystemCpuSetInformation(sets, sizeof(sets), &bytes, process, 0);
+    if (!fits)
+        ASSERT_EQ(ERROR_INSUFFICIENT_BUFFER, GetLastError());
+    ASSERT_GT(bytes, 0u);
+
+    PreferredCores expected;
+    if (fits && !original.count && !defaults && allowed == system &&
+        !affinity.Group && affinity.Mask == allowed)
+        expected = player_scheduling::SelectCores(sets, bytes);
+
+    // Uniform and restricted hosts must retain the existing selection.
+    const PreferredCores &active = expected.count ? expected : original;
     {
         player_scheduling::ScopedPreferredCores preferred;
-        if (!preferred.Apply()) GTEST_SKIP();
-        ASSERT_TRUE(query(thread, ids, player_scheduling::PreferredCores::Capacity, &count));
-        EXPECT_GT(count, 0u);
+        ASSERT_EQ(expected.count != 0, preferred.Apply());
+        PreferredCores selected;
+        ASSERT_TRUE(GetThreadSelectedCpuSets(thread, selected.ids, selected.Capacity, &selected.count));
+        ASSERT_EQ(active.count, selected.count);
+        for (ULONG i = 0; i < active.count; ++i)
+            EXPECT_EQ(active.ids[i], selected.ids[i]);
+
         player_scheduling::ScopedPreferredCores nested;
         EXPECT_FALSE(nested.Apply());
     }
-    ASSERT_TRUE(query(thread, ids, player_scheduling::PreferredCores::Capacity, &count));
-    EXPECT_EQ(0u, count);
+    PreferredCores restored;
+    ASSERT_TRUE(GetThreadSelectedCpuSets(thread, restored.ids, restored.Capacity, &restored.count));
+    ASSERT_EQ(original.count, restored.count);
+    for (ULONG i = 0; i < original.count; ++i)
+        EXPECT_EQ(original.ids[i], restored.ids[i]);
 }
 #endif
