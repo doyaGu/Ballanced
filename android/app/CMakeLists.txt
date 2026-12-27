@@ -7,7 +7,7 @@ set(_player_choices sdlgpu)
 set(PLAYER_SCREEN_WIDTH 1280)
 set(PLAYER_SCREEN_HEIGHT 720)
 set(PLAYER_SCREEN_BPP 32)
-configure_file("${player}/config.h.in" config.h @ONLY)
+configure_file("${player}/config.h.in" PlayerBuildConfig.h @ONLY)
 add_library(ballanced SHARED Project.cpp
     "${player}/Hotfix.cpp" "${player}/GameConfig.cpp" "${player}/Utils.cpp"
     "${player}/PlayerOptions.cpp" "${player}/CmdlineParser.cpp"
