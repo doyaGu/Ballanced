@@ -1,0 +1,8 @@
+nemo_apply_ivp_arithmetic("${NEMO_X87}")
+if (MSVC)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+endif ()
+foreach (_module IN LISTS BALLANCE_BUILDING_BLOCKS)
+    add_subdirectory("${_module}")
+endforeach ()
+set_property(GLOBAL PROPERTY BALLANCE_BUILDING_BLOCKS "${BALLANCE_BUILDING_BLOCKS}")

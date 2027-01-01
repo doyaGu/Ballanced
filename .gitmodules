@@ -6,3 +6,27 @@
 	path = Source/NeMo2
 	url = https://github.com/doyaGu/NeMo2.git
 	branch = sdl
+[submodule "physics_RT"]
+	path = Source/BuildingBlocks/physics_RT
+	url = https://github.com/doyaGu/physics_RT.git
+	branch = main
+[submodule "TT_DatabaseManager_RT"]
+	path = Source/BuildingBlocks/TT_DatabaseManager_RT
+	url = https://github.com/doyaGu/TT_DatabaseManager_RT.git
+	branch = main
+[submodule "TT_Gravity_RT"]
+	path = Source/BuildingBlocks/TT_Gravity_RT
+	url = https://github.com/doyaGu/TT_Gravity_RT.git
+	branch = main
+[submodule "TT_InterfaceManager_RT"]
+	path = Source/BuildingBlocks/TT_InterfaceManager_RT
+	url = https://github.com/doyaGu/TT_InterfaceManager_RT.git
+	branch = main
+[submodule "TT_ParticleSystems_RT"]
+	path = Source/BuildingBlocks/TT_ParticleSystems_RT
+	url = https://github.com/doyaGu/TT_ParticleSystems_RT.git
+	branch = main
+[submodule "TT_Toolbox_RT"]
+	path = Source/BuildingBlocks/TT_Toolbox_RT
+	url = https://github.com/doyaGu/TT_Toolbox_RT.git
+	branch = main

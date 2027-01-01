@@ -1,6 +1,18 @@
 cmake_minimum_required(VERSION 3.25)
 project(BallancedAndroid VERSION 0.1.0.0 LANGUAGES CXX)
 find_package(nemo2 CONFIG REQUIRED)
+add_library(CK2 ALIAS nemo2::CK2)
+add_library(VxMath ALIAS nemo2::VxMath)
+include("../../cmake/BallanceBuildingBlocks.cmake")
+set(CKBB_BUILD_SHARED ON)
+set(CKBB_BUILD_STATIC OFF)
+add_subdirectory("../../Source/BuildingBlocks" BuildingBlocks)
+set(project_plugins "")
+foreach (module IN LISTS BALLANCE_BUILDING_BLOCKS)
+    set_target_properties(${module} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    string(APPEND project_plugins "        \"$<TARGET_FILE_NAME:${module}>\",\n")
+endforeach ()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ProjectPlugins.inc" CONTENT "${project_plugins}")
 set(player "${CMAKE_CURRENT_LIST_DIR}/../../Source/Player/src")
 set(_player_default_rasterizer sdlgpu)
 set(_player_choices sdlgpu)
@@ -8,10 +20,20 @@ set(PLAYER_SCREEN_WIDTH 1280)
 set(PLAYER_SCREEN_HEIGHT 720)
 set(PLAYER_SCREEN_BPP 32)
 configure_file("${player}/config.h.in" PlayerBuildConfig.h @ONLY)
-add_library(ballanced SHARED Project.cpp
+add_library(ballanced SHARED Project.cpp ProjectSettings.cpp
     "${player}/Hotfix.cpp" "${player}/GameConfig.cpp" "${player}/Utils.cpp"
     "${player}/PlayerOptions.cpp" "${player}/CmdlineParser.cpp"
     "${player}/IniFile.cpp" "${player}/Logger.cpp")
 target_compile_features(ballanced PRIVATE cxx_std_17)
-target_include_directories(ballanced PRIVATE "${player}" "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(ballanced PRIVATE "${player}" "${CMAKE_CURRENT_BINARY_DIR}"
+    "../../Source/BuildingBlocks")
 target_link_libraries(ballanced PRIVATE nemo2::nemo_android log)
+
+option(BALLANCED_ANDROID_BUILD_TESTS "Build the Android script settings test" OFF)
+if (BALLANCED_ANDROID_BUILD_TESTS)
+    add_executable(AndroidScriptSettingsTest ../tests/AndroidScriptSettingsTest.cpp)
+    target_compile_features(AndroidScriptSettingsTest PRIVATE cxx_std_17)
+    target_include_directories(AndroidScriptSettingsTest PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "../../Source/BuildingBlocks/TT_InterfaceManager_RT")
+    target_link_libraries(AndroidScriptSettingsTest PRIVATE ballanced nemo2::nemo_android)
+endif ()

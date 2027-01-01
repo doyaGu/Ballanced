@@ -21,8 +21,10 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.ViewAnimator;
 
+import org.nemo2.android.NemoView;
 import org.nemo2.android.ProjectActivity;
 import java.io.File;
 import java.io.IOException;
@@ -526,6 +528,47 @@ public final class BallancedActivity extends ProjectActivity {
         });
         controls.name.setOnClickListener(v -> enterName());
         stage.addView(controls);
+    }
+
+    @Override protected void onProjectBack() {
+        new AlertDialog.Builder(this).setTitle("Ballance")
+                .setItems(new String[]{"Script settings", "Return to project menu"}, (dialog, item) -> {
+                    if (item == 0) showScriptSettings();
+                    else super.onProjectBack();
+                }).setNegativeButton("Resume", null).show();
+    }
+
+    private void showScriptSettings() {
+        NemoView current = view;
+        current.inspectSettings(items -> {
+            if (view != current) return;
+            if (items.length == 0) {
+                Toast.makeText(this, "Scripts have not requested any settings yet.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] rows = new String[items.length];
+            for (int i = 0; i < items.length; ++i) {
+                NemoView.ProjectSetting item = items[i];
+                rows[i] = item.name + "  ·  " + item.type + "  ·  " +
+                        (item.value == null ? "No value" : item.value) + "\n" + item.section;
+            }
+            new AlertDialog.Builder(this).setTitle("Script settings").setItems(rows, (dialog, index) -> {
+                NemoView.ProjectSetting item = items[index];
+                String type = item.type.equals("bool") ? "0 / 1" : item.type;
+                current.promptText(item.name + "  ·  " + type, item.value == null ? "" : item.value, 255,
+                        value -> current.writeSetting(item, value, ok -> {
+                            if (view != current) return;
+                            if (!ok) {
+                                Toast.makeText(this, "Invalid value or write failed", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            new AlertDialog.Builder(this).setTitle("Reopen project?")
+                                    .setMessage("Reopen to apply startup settings. Unsaved progress will be lost.")
+                                    .setNegativeButton("Later", null)
+                                    .setPositiveButton("Reopen", (d, i) -> restartProject()).show();
+                        }));
+            }).setNegativeButton("Close", null).show();
+        });
     }
 
     @Override protected void releaseControls() {

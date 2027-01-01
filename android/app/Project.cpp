@@ -1,4 +1,5 @@
 #include "NemoAndroid.h"
+#include "ProjectSettings.h"
 #include "CKAll.h"
 #include "GameConfig.h"
 #include "Hotfix.h"
@@ -61,6 +62,14 @@ static bool Configure(CKLevel *level, const char *path) {
 }
 
 extern "C" __attribute__((visibility("default"))) const NemoProject *NemoGetProjectAPI() {
-    static const NemoProject api = {sizeof(NemoProject), NEMO_PROJECT_VERSION, Configure};
+    static const char *const plugins[] = {
+#include "ProjectPlugins.inc"
+        nullptr,
+    };
+    static const NemoProjectHooks hooks = {
+        plugins, CreateBallanceSettings, DestroyBallanceSettings, PollBallanceCommands,
+        CountBallanceSettings, ReadBallanceSetting, WriteBallanceSetting,
+    };
+    static const NemoProject api = {sizeof(NemoProject), NEMO_PROJECT_VERSION, Configure, &hooks};
     return &api;
 }
