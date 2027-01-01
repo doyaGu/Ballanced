@@ -8,6 +8,18 @@ class ApplicationSelectionTest(unittest.TestCase):
         result = classify(['.github/workflows/validate.yml'])
         self.assertEqual(result['checks'], ['ApplicationNumericalIsolation'])
         self.assertIn('ci', result['scripts'])
+        self.assertTrue(result['layout'])
+
+    def test_game_building_block_changes_select_application_checks(self):
+        plugin = 'Source/BuildingBlocks/physics_RT'
+        for path, layout in ((plugin, True), (plugin + '/CMakeLists.txt', True),
+                             (plugin + '/PhysicsObject.cpp', False)):
+            with self.subTest(path=path):
+                result = classify([path])
+                self.assertEqual(result['modules'], ['assembly'])
+                self.assertEqual(result['checks'], ['ApplicationNumericalIsolation'])
+                self.assertTrue(result['build'])
+                self.assertEqual(result['layout'], layout)
 
     def test_android_changes_do_not_select_desktop_builds(self):
         for path in ('android/app/CMakeLists.txt', 'Source/NeMo2/android/tests/check.py'):

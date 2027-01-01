@@ -106,14 +106,7 @@ jobs:
         }
 
     - name: Check application submodule layout
-      run: |
-        $links = @(git ls-files --stage | Where-Object { $_ -match '^160000 ' } | ForEach-Object { ($_ -split "`t", 2)[1] } | Sort-Object)
-        $expected = @('Source/NeMo2', 'Source/Player')
-        if (Compare-Object $expected $links) {
-          throw "Application must track exactly NeMo2 and Player submodules"
-        }
-        git -C Source/NeMo2 ls-files --error-unmatch Source/Managers/SdlInputManager Source/Managers/SdlSoundManager
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      run: cmake -P cmake/VerifySubmoduleLayout.cmake
 
     - name: Check workflow preset references
       run: |

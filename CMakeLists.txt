@@ -29,9 +29,7 @@ if (BUILD_TESTING)
     add_test(NAME ApplicationNumericalIsolation
             COMMAND "${CMAKE_COMMAND}"
             "-DTEST_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
-            "-DTEST_ENGINE_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Source/NeMo2"
-            "-DTEST_GAME_IVP_DIR=Source/BuildingBlocks/physics_RT/ivp"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/Source/NeMo2/cmake/TestNumericalIsolation.cmake")
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestApplicationNumericalIsolation.cmake")
     add_test(NAME CMakeRegeneration
             COMMAND "${CMAKE_COMMAND}"
             "-DTEST_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"

@@ -38,6 +38,11 @@ def classify(paths):
             if not test_only and (path.endswith(('.cmake', 'CMakeLists.txt')) or 'StaticPlugin' in Path(path).name):
                 modules.add('assembly')
                 layout = True
+        elif path == 'Source/BuildingBlocks' or path.startswith('Source/BuildingBlocks/'):
+            modules.add('assembly')
+            application_build = True
+            checks.add('ApplicationNumericalIsolation')
+            layout |= path.count('/') <= 2 or path.endswith(('.cmake', 'CMakeLists.txt'))
         elif path == 'Source/NeMo2':
             application_build = True
             modules.add('assembly')
@@ -60,7 +65,12 @@ def classify(paths):
         elif path.startswith('.github/'):
             if path == '.github/workflows/validate.yml':
                 checks.add('ApplicationNumericalIsolation')
+                layout = True
             scripts.add('ci')
+        elif path == 'cmake/TestApplicationNumericalIsolation.cmake':
+            checks.add('ApplicationNumericalIsolation')
+        elif path == 'cmake/VerifySubmoduleLayout.cmake':
+            layout = True
         elif path in {'cmake/VerifyComponentRegistry.cmake', 'cmake/TestComponentRegistrySelection.cmake'}:
             checks.add('ComponentRegistrySelection')
         elif path == 'cmake/TestStageInstallScheduling.cmake':
